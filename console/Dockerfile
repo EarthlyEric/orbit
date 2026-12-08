@@ -7,6 +7,7 @@ WORKDIR /src
 COPY package.json package-lock.json VERSION ./
 COPY console/package.json console/package.json
 RUN npm ci
+COPY scripts/build-info.mjs scripts/build-info.d.mts scripts/
 COPY console/ console/
 RUN ORBIT_BUILD_CHANNEL="$ORBIT_BUILD_CHANNEL" ORBIT_BASE_VERSION="$ORBIT_BASE_VERSION" \
     ORBIT_BUILD_COMMIT="$ORBIT_BUILD_COMMIT" npm run build

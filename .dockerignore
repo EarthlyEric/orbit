@@ -3,6 +3,7 @@
 **/node_modules
 **/dist
 **/build
+!console/src/build
 **/.gradle
 **/local.properties
 **/*.log

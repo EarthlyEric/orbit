@@ -9,6 +9,7 @@ coverage/
 android/.gradle/
 android/local.properties
 **/build/
+!console/src/build/
 *.jks
 *.keystore
 .idea/

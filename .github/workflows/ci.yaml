@@ -47,9 +47,12 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: {distribution: temurin, java-version: "21"}
-      - uses: android-actions/setup-android@v3
-      # CI-only provisioning; local SDK installation stays under user control.
-      - run: sdkmanager "platforms;android-37.0" "build-tools;37.0.0"
+      # CI-only provisioning from the runner's preinstalled SDK; local SDK installation stays under user control.
+      - name: Install Android SDK packages
+        run: |
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$sdkmanager" --licenses > /dev/null || true
+          "$sdkmanager" "platforms;android-37.0" "build-tools;37.0.0"
       - uses: gradle/actions/setup-gradle@v4
       - run: chmod +x android/gradlew && android/gradlew -p android assembleDebug assembleDebugAndroidTest lintDebug testDebugUnitTest
       - uses: actions/upload-artifact@v4
@@ -81,4 +84,4 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.28.0 dir /repo --redact --no-banner
+      - run: docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.28.0 dir /repo --redact --verbose --no-banner

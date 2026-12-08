@@ -172,7 +172,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           OWNER: ${{ github.repository_owner }}
         run: |
-          owner="${OWNER,,}"
+          image_owner="${OWNER,,}"
           gh release delete nightly --cleanup-tag --yes || true
           gh release create nightly dist/* \
             --target "$GITHUB_SHA" --prerelease \
@@ -181,6 +181,6 @@ jobs:
           The nightly app, Console and Server only connect to each other when built from this same commit.
 
           Images (linux/amd64, linux/arm64):
-          - ghcr.io/${owner}/orbit-api:nightly
-          - ghcr.io/${owner}/orbit-console:nightly
-          - ghcr.io/${owner}/orbit-backup-job:nightly"
+          - ghcr.io/${image_owner}/orbit-api:nightly
+          - ghcr.io/${image_owner}/orbit-console:nightly
+          - ghcr.io/${image_owner}/orbit-backup-job:nightly"
