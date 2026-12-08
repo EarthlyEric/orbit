@@ -22,7 +22,13 @@ assert.equal(typeof identity.server_version, "string");
 assert(identity.server_version.length > 0);
 assert(["release", "nightly", "debug"].includes(identity.build_channel));
 // Release/nightly servers also advertise build_commit (ADR 0028); local compose builds are debug.
-assert.equal(Object.keys(identity).length, identity.build_channel === "debug" ? 7 : 8);
+// registration_mode is an optional UI hint (present once server settings are migrated).
+const optional = ["build_commit", "registration_mode", "map_style_url"];
+assert.deepEqual(
+  Object.keys(identity).filter((key) => !optional.includes(key)).sort(),
+  ["api_base_path", "api_versions", "auth_modes", "build_channel", "instance_id", "product", "server_version"],
+);
+if (identity.build_channel !== "debug") assert.equal(typeof identity.build_commit, "string");
 assert.match(identity.instance_id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
 for (const path of ["api/v1/admin/overview", "api/v1/locations/friends/latest", "api/v1/places"]) assert.equal((await request(path)).status, 404);
 const consoleResponse = await request("console/");
