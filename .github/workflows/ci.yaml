@@ -79,6 +79,16 @@ jobs:
           key="$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '= \n')"
           echo "::add-mask::$key"
           echo "ORBIT_UNIFIEDPUSH_VAPID_PRIVATE_KEY=$key" >> "$GITHUB_ENV"
+      # Mirrors DEPLOY.md: a fresh database has empty UnifiedPush settings, which the API
+      # rejects at startup. Migrate and seed disposable, syntactically valid values first.
+      - name: Migrate and seed disposable server settings
+        run: |
+          compose="docker compose -f infrastructure/compose.yaml"
+          $compose up --build -d --wait db redis
+          $compose run --rm --no-deps --entrypoint migrate api up
+          public_key="$(openssl rand -base64 65 | tr '+/' '-_' | tr -d '= \n')"
+          $compose exec -T db psql -U orbit -d orbit -v ON_ERROR_STOP=1 -c \
+            "UPDATE server_settings SET console_origin = 'https://ci.invalid', unifiedpush_subscriber = 'https://push.invalid', unifiedpush_vapid_public_key = '$public_key' WHERE singleton = true;"
       - run: docker compose -f infrastructure/compose.yaml up --build -d --wait
       - run: node scripts/smoke.mjs http://localhost/orbit/
       - run: docker compose -f infrastructure/compose.yaml restart api
