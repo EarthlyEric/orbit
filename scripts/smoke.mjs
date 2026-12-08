@@ -30,7 +30,11 @@ assert.deepEqual(
 );
 if (identity.build_channel !== "debug") assert.equal(typeof identity.build_commit, "string");
 assert.match(identity.instance_id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
-for (const path of ["api/v1/admin/overview", "api/v1/locations/friends/latest", "api/v1/places"]) assert.equal((await request(path)).status, 404);
+// Sensitive endpoints must deny anonymous callers (401 once implemented, 404 while not routed); never 2xx.
+for (const path of ["api/v1/admin/overview", "api/v1/locations/friends/latest", "api/v1/places"]) {
+  const status = (await request(path)).status;
+  assert([401, 403, 404].includes(status), `${path} must deny anonymous access, got ${status}`);
+}
 const consoleResponse = await request("console/");
 assert.equal(consoleResponse.status, 200);
 assert((await consoleResponse.text()).includes("Orbit Console"));
