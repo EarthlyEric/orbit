@@ -1,0 +1,71 @@
+groups:
+  - name: orbit-api
+    rules:
+      - alert: OrbitAPIScrapeUnavailable
+        expr: up{job="orbit-api"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: Orbit API metrics scrape is unavailable
+
+      - alert: OrbitAPIHighServerErrorRate
+        expr: |
+          (
+            sum(rate(orbit_http_requests_total{job="orbit-api",status=~"5.."}[5m]))
+            /
+            clamp_min(sum(rate(orbit_http_requests_total{job="orbit-api"}[5m])), 0.01)
+          ) > 0.05
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: Orbit API 5xx rate exceeded 5 percent for 10 minutes
+
+      - alert: OrbitAPIReadinessFailures
+        expr: |
+          sum(increase(orbit_http_requests_total{
+            job="orbit-api",
+            route=~".*/health/ready",
+            status=~"5.."
+          }[5m])) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: Orbit API readiness returned server errors
+
+      - alert: OrbitRetentionCleanupFailures
+        expr: |
+          increase(orbit_retention_cleanup_total{
+            cleanup_job=~"location_records|sessions",
+            result="failure"
+          }[15m]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: An Orbit retention cleanup run failed
+
+      - alert: OrbitLocationRetentionCleanupStale
+        expr: |
+          time() - orbit_retention_cleanup_last_success_timestamp_seconds{
+            job="orbit-api",
+            cleanup_job="location_records"
+          } > 3600
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Orbit location retention cleanup has not succeeded recently
+
+      - alert: OrbitSessionRetentionCleanupStale
+        expr: |
+          time() - orbit_retention_cleanup_last_success_timestamp_seconds{
+            job="orbit-api",
+            cleanup_job="sessions"
+          } > 172800
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Orbit expired-session cleanup has not succeeded recently

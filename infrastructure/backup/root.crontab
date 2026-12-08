@@ -1,0 +1,1 @@
+15 2 * * * /opt/orbit/scripts/backup/backup-postgres.sh >>/proc/1/fd/1 2>>/proc/1/fd/2

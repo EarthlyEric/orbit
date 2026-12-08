@@ -1,0 +1,146 @@
+name: orbit
+x-orbit-logging: &orbit-logging
+  driver: local
+  options:
+    max-size: "10m"
+    max-file: "5"
+x-orbit-backup-job: &orbit-backup-job
+  image: orbit-backup-job:0.4.0-dev
+  build:
+    context: ..
+    dockerfile: infrastructure/backup/Dockerfile
+  environment:
+    ORBIT_BACKUP_DIR: /backups
+    ORBIT_BACKUP_AGE_RECIPIENT: ${ORBIT_BACKUP_AGE_RECIPIENT:-}
+    ORBIT_BACKUP_RETENTION_DAYS: ${ORBIT_BACKUP_RETENTION_DAYS:-30}
+    ORBIT_BACKUP_VOLUME_MARKER: /backups/.orbit-backup-volume
+    ORBIT_BACKUP_DATABASE_HOST: db
+    POSTGRES_DB: ${POSTGRES_DB:-orbit}
+    POSTGRES_USER: ${POSTGRES_USER:-orbit}
+    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+  volumes:
+    - type: bind
+      source: ${ORBIT_BACKUP_DIR:?Set ORBIT_BACKUP_DIR to the mounted backup directory}
+      target: /backups
+      bind:
+        create_host_path: false
+  depends_on:
+    db: {condition: service_healthy}
+  networks: [private]
+  security_opt: [no-new-privileges:true]
+  cap_drop: [ALL]
+  read_only: true
+  tmpfs: [/tmp, /run]
+  logging: *orbit-logging
+services:
+  db:
+    image: ${ORBIT_POSTGRES_IMAGE:-postgis/postgis:17-3.5}
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-orbit}
+      POSTGRES_USER: ${POSTGRES_USER:-orbit}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [private]
+    restart: unless-stopped
+    logging: *orbit-logging
+  redis:
+    image: ${ORBIT_REDIS_IMAGE:-redis:7.4.7-alpine}
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [private]
+    restart: unless-stopped
+    logging: *orbit-logging
+  api:
+    image: ${ORBIT_API_IMAGE:-orbit-api:0.4.0-dev}
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+    environment:
+      ORBIT_LISTEN_ADDR: :8080
+      ORBIT_BASE_PATH: ${ORBIT_BASE_PATH:-}
+      ORBIT_MFA_ENCRYPTION_KEY: ${ORBIT_MFA_ENCRYPTION_KEY:-}
+      ORBIT_BOOTSTRAP_TOKEN: ${ORBIT_BOOTSTRAP_TOKEN:-}
+      ORBIT_UNIFIEDPUSH_VAPID_PRIVATE_KEY: ${ORBIT_UNIFIEDPUSH_VAPID_PRIVATE_KEY:-}
+      DATABASE_URL: postgres://${POSTGRES_USER:-orbit}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-orbit}?sslmode=disable
+      REDIS_URL: redis://redis:6379/0
+    depends_on:
+      db: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080$${ORBIT_BASE_PATH}/health/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [private]
+    restart: unless-stopped
+    logging: *orbit-logging
+  console:
+    build:
+      context: ..
+      dockerfile: console/Dockerfile
+    networks: [private]
+    restart: unless-stopped
+    logging: *orbit-logging
+  caddy:
+    image: caddy:2.10.2-alpine
+    environment:
+      ORBIT_SITE: ${ORBIT_SITE:-http://localhost}
+      ORBIT_BASE_PATH: ${ORBIT_BASE_PATH:-}
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api: {condition: service_healthy}
+      console: {condition: service_started}
+    networks: [private, edge]
+    restart: unless-stopped
+    logging: *orbit-logging
+  backup-job:
+    <<: *orbit-backup-job
+    profiles: [ops]
+    command: ["/opt/orbit/scripts/backup/backup-postgres.sh"]
+    restart: "no"
+  backup-scheduler:
+    <<: *orbit-backup-job
+    profiles: [ops]
+    command: ["crond", "-f", "-l", "2"]
+    restart: unless-stopped
+  prometheus:
+    image: ${ORBIT_PROMETHEUS_IMAGE:-prom/prometheus:v3.16.0}
+    profiles: [observability]
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=${ORBIT_PROMETHEUS_RETENTION:-30d}
+      - --web.listen-address=0.0.0.0:9090
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus_data:/prometheus
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs: [/tmp]
+    networks: [private]
+    restart: unless-stopped
+    logging: *orbit-logging
+networks:
+  private: {internal: true}
+  edge: {}
+volumes:
+  postgres_data:
+  caddy_data:
+  caddy_config:
+  prometheus_data:

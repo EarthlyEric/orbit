@@ -1,0 +1,54 @@
+# Disposable M2 PostGIS and Redis integration services; no ports or persistent volumes.
+# Never point these destructive migration tests at an existing installation.
+name: orbit-m0-tests
+services:
+  testdb:
+    image: postgis/postgis:17-3.5
+    environment:
+      POSTGRES_DB: orbit_test
+      POSTGRES_USER: orbit_test
+      POSTGRES_PASSWORD: disposable-integration-only
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "orbit_test", "-d", "orbit_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    networks: [test]
+  redis:
+    image: redis:7.4.7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    networks: [test]
+  tests:
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+      target: build
+    entrypoint: ["go"]
+    command: ["test", "-count=1", "-v", "./..."]
+    environment:
+      ORBIT_TEST_DATABASE_URL: postgres://orbit_test:disposable-integration-only@testdb:5432/orbit_test?sslmode=disable
+      ORBIT_TEST_REDIS_URL: redis://redis:6379/15
+    depends_on:
+      testdb: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    networks: [test]
+  perf:
+    profiles: ["perf"]
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+      target: build
+    entrypoint: ["go"]
+    command: ["run", "./cmd/perfcheck"]
+    environment:
+      ORBIT_TEST_DATABASE_URL: postgres://orbit_test:disposable-integration-only@testdb:5432/orbit_test?sslmode=disable
+    depends_on:
+      testdb: {condition: service_healthy}
+    networks: [test]
+networks:
+  test: {internal: true}

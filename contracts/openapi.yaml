@@ -1,0 +1,3224 @@
+openapi: 3.1.0
+info:
+  title: Orbit API
+  version: 0.4.0
+  license:
+    name: GNU General Public License v3.0 only
+    identifier: GPL-3.0-only
+  description: >-
+    Orbit self-hosted multi-instance API. Three roles owner/admin/user. Android/Console share account credentials
+    but require separate admin MFA/step-up. All examples synthetic; precise location and named Place only with explicit
+    per-viewer grants.
+servers:
+- url: /api/v1
+tags:
+- name: Health
+- name: Authentication
+- name: Devices
+- name: Friends
+- name: Sharing
+- name: Locations
+- name: Places
+  description: Owner-private Place management and viewer-authorized geofence subscriptions.
+- name: Notifications
+  description: Recipient-owned inbox, confirmed SOS, and allowlisted friend messages.
+- name: Realtime
+- name: Admin
+security:
+- bearerAuth: []
+paths:
+  /.well-known/orbit:
+    servers:
+    - url: /
+    get:
+      tags:
+      - Health
+      summary: Public identity and API compatibility discovery (relative to deployment base URL)
+      description: No credentials; no user or infrastructure secrets. Proxy must preserve deployment prefix.
+        Client checks instance_id, HTTPS and product before login.
+      security: []
+      responses:
+        '200':
+          description: Instance identity and supported API versions
+          headers:
+            Cache-Control:
+              description: Discovery identity must not be cached.
+              required: true
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServerDiscovery'
+  /health/live:
+    servers:
+    - url: /
+    get:
+      tags: [Health]
+      summary: Liveness probe (no sensitive detail)
+      security: []
+      responses:
+        '200':
+          description: Process is alive
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/HealthStatus'}
+  /health/ready:
+    servers:
+    - url: /
+    get:
+      tags: [Health]
+      summary: Readiness probe (network access restricted at reverse proxy)
+      security: []
+      responses:
+        '200':
+          description: Ready
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/HealthStatus'}
+        '503': {description: Not ready}
+  /admin/bootstrap/status:
+    get:
+      tags: [Admin]
+      operationId: getAdminBootstrapStatus
+      summary: Read one-time Owner bootstrap state
+      description: |
+        Public setup metadata only. Same-origin browser GET requests may omit Origin;
+        when Origin is supplied it must exactly match the configured Console Origin.
+        This response never reveals the encryption key, bootstrap token, Owner identity or TOTP state.
+      security: []
+      responses:
+        '200':
+          description: Bootstrap state
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/BootstrapStatus'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '503':
+          description: Bootstrap state unavailable
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /admin/bootstrap/challenge:
+    post:
+      tags: [Admin]
+      operationId: createAdminBootstrapChallenge
+      summary: Create a one-time Owner MFA enrollment challenge
+      description: |
+        Requires the one-time X-Orbit-Bootstrap-Token header and exact Console Origin.
+        The returned provisioning URI is sensitive, short-lived and must not be persisted or logged.
+        This endpoint never creates a session or automatically logs in the new Owner.
+      security: []
+      parameters:
+      - {$ref: '#/components/parameters/ConsoleOrigin'}
+      - {$ref: '#/components/parameters/BootstrapToken'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/BootstrapChallengeRequest'}
+      responses:
+        '200':
+          description: One-time MFA enrollment challenge
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/BootstrapChallenge'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503':
+          description: Bootstrap is not configured
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /admin/bootstrap/complete:
+    post:
+      tags: [Admin]
+      operationId: completeAdminBootstrap
+      summary: Complete one-time Owner bootstrap with MFA code
+      description: |
+        Requires the exact Console Origin, bootstrap token, unexpired challenge token and six-digit
+        TOTP code. On success the Owner and encrypted MFA credential are committed atomically.
+        No access or refresh session is returned.
+      security: []
+      parameters:
+      - {$ref: '#/components/parameters/ConsoleOrigin'}
+      - {$ref: '#/components/parameters/BootstrapToken'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/BootstrapCompleteRequest'}
+      responses:
+        '204':
+          description: Owner initialized; no session is created
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '503':
+          description: Bootstrap is not configured
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /auth/register:
+    post:
+      tags: [Authentication]
+      summary: Register user role (always user, never owner/admin) when registration is enabled
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RegisterRequest'}
+      responses:
+        '201':
+          description: >-
+            User created with the user role. `recovery_codes` holds the first batch of ten one-time
+            recovery codes (ADR 0030 §2), returned only here; it is omitted if issuing them failed, in
+            which case the user regenerates them after login (POST /me/recovery-codes).
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RegisteredUser'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+  /registration-invitations:
+    get:
+      tags: [Authentication]
+      operationId: listRegistrationInvitations
+      summary: List invitation metadata created by the current authorized caller
+      security:
+      - bearerAuth: []
+      - adminCookie: []
+      - adminElevation: []
+      parameters:
+      - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Invitation metadata; codes are never returned after creation
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: '#/components/schemas/RegistrationInvitation'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+    post:
+      tags: [Authentication]
+      operationId: createRegistrationInvitation
+      summary: Create one hash-only, one-time registration invitation
+      description: >-
+        Only in invite_only mode (otherwise 409 REGISTRATION_NOT_INVITE_ONLY). Allowed for an active Owner or Admin,
+        or an active User when invitation_creators is all_users or the User is allowlisted with can_invite_users
+        (ADR 0024). Rechecked in the creating transaction; any other caller gets 403.
+      security:
+      - bearerAuth: []
+      - adminCookie: []
+      - adminElevation: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RegistrationInvitationCreate'}
+      responses:
+        '201':
+          description: Code returned once; it is never returned by list
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CreatedRegistrationInvitation'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/ForbiddenOrRecoveryCooldown'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /registration-invitations/{id}:
+    delete:
+      tags: [Authentication]
+      operationId: revokeRegistrationInvitation
+      summary: Revoke an invitation created by the current caller
+      security:
+      - bearerAuth: []
+      - adminCookie: []
+      - adminElevation: []
+      parameters:
+      - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '204': {description: Revoked}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /admin/users/{id}/invitation-permission:
+    put:
+      tags: [Admin]
+      operationId: setUserInvitationPermission
+      summary: Set per-user invitation creation permission
+      security:
+      - adminCookie: []
+      - adminElevation: []
+      parameters:
+      - $ref: '#/components/parameters/ResourceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [can_invite_users, reason]
+              properties:
+                can_invite_users: {type: boolean}
+                reason: {type: string, minLength: 5, maxLength: 250}
+      responses:
+        '204': {description: Permission updated and audited}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /admin/registration-policy:
+    get:
+      tags: [Admin]
+      operationId: getRegistrationPolicy
+      summary: Read the registration mode and invitation creator scope
+      description: Owner/Admin with admin.invitations.manage. Contains no user identity, codes or secrets.
+      security:
+      - adminCookie: []
+      - adminElevation: []
+      responses:
+        '200':
+          description: Current policy
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RegistrationPolicy'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+    put:
+      tags: [Admin]
+      operationId: setRegistrationPolicy
+      summary: Change the registration mode and invitation creator scope (ADR 0024)
+      description: >-
+        Owner/Admin with admin.invitations.manage, recent MFA, and for cookie sessions exact Console Origin plus CSRF.
+        Changing registration_mode additionally requires admin.settings.write (Owner). Applies without restart and
+        writes an admin.registration_policy.changed audit event. Existing invitations are not altered.
+      security:
+      - adminCookie: []
+      - adminElevation: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [registration_mode, invitation_creators, reason]
+              properties:
+                registration_mode: {type: string, enum: [invite_only, open, disabled]}
+                invitation_creators: {type: string, enum: [allowlist, all_users]}
+                reason: {type: string, minLength: 5, maxLength: 250}
+      responses:
+        '200':
+          description: Policy stored and audited
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RegistrationPolicy'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /auth/login:
+    post:
+      tags: [Authentication]
+      summary: User login (AUTH-01 API; no client UI implied)
+      description: |
+        Login attempts are limited per normalized login identifier (username; a legacy email is
+        accepted for one release after migration 018, ADR 0030). Access and refresh tokens are opaque,
+        independently generated credentials; only their SHA-256 hashes are persisted.
+        Access expires within 15 minutes. The refresh session has a fixed 30-day expiry.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/LoginRequest'}
+      responses:
+        '200':
+          description: Login successful
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TokenPair'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+  /auth/recover:
+    post:
+      tags: [Authentication]
+      operationId: recoverWithCode
+      summary: Reset a forgotten password with one recovery code (ACCOUNT-02, ADR 0030 §2)
+      description: |
+        Unauthenticated. Limited per normalized username (5 attempts / 15 minutes) and by the shared
+        unauthenticated Argon2 slot (ADR 0029). The recovery code is checked before the new password
+        is hashed. Every failure - unknown username, wrong or used code, another account's code,
+        suspended or deleted account - returns the same 400 RECOVERY_FAILED. Success consumes the
+        code, sets the new password, revokes every session, admin session and admin elevation of the
+        account (old access and refresh tokens stop working), and writes an auth.password_recovered
+        audit event. The client then logs in normally; MFA is unaffected.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RecoverRequest'}
+      responses:
+        '204':
+          description: Password reset; all sessions revoked
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+        '400':
+          description: INVALID_INPUT (malformed body or new password outside 12-128 characters) or RECOVERY_FAILED
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+  /auth/password-reset:
+    post:
+      tags: [Authentication]
+      operationId: resetPasswordWithAdminCode
+      summary: Reset a forgotten password with an administrator-issued code (ACCOUNT-03, ADR 0030 §3)
+      description: |
+        Unauthenticated. Shares the per-username limiter of /auth/recover (5 attempts / 15 minutes for
+        both paths together) and the shared unauthenticated Argon2 slot (ADR 0029). The code is checked
+        before the new password is hashed. Every failure - unknown username, wrong, expired, revoked or
+        used code, another account's code, a code whose issuer may no longer issue it, suspended or
+        deleted account - returns the same 400 RECOVERY_FAILED. Success consumes the code, sets the new
+        password, revokes every session, admin session and admin elevation of the account, writes
+        auth.password_recovered, and pauses every sharing grant in which the account is the viewer
+        (status paused, pause_reason viewer_recovered_by_admin) until each sharer saves the grant again.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PasswordResetRequest'}
+      responses:
+        '204':
+          description: Password reset; all sessions revoked; inbound grants paused
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+        '400':
+          description: INVALID_INPUT (malformed body or new password outside 12-128 characters) or RECOVERY_FAILED
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+  /auth/device-links:
+    post:
+      tags: [Authentication]
+      operationId: startDeviceLink
+      summary: Start a QR device link on a device that is not signed in (ACCOUNT-06, ADR 0030 §6)
+      description: |
+        Unauthenticated. Returns two secrets once: `code` (80-bit, shown by the new device as a QR
+        `orbit://device-link?server=<https>&instance_id=<uuid>&code=<code>` built locally from the
+        known server URL) and `claim_token` (256-bit, never leaves the new device). Only SHA-256
+        digests are stored. The request expires after 3 minutes. At most 200 unexpired, unclaimed
+        requests exist server-wide; above that the endpoint returns 429 and password login is
+        unaffected. `device_name` (optional, 1-80 characters, no control characters) is shown to the
+        approving device only; it is untrusted text.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/StartDeviceLinkRequest'}
+      responses:
+        '201':
+          description: Pairing request created
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DeviceLinkStart'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+  /auth/device-links/claim:
+    post:
+      tags: [Authentication]
+      operationId: claimDeviceLink
+      summary: Exchange an approved device link for the new device's own session (ACCOUNT-06)
+      description: |
+        Unauthenticated; the 256-bit claim token is the credential. Poll every `poll_interval_seconds`.
+        202 while the request is not approved. 200 returns a new token pair exactly once. The claim
+        fails unless, at claim time, the approving session is still live (not logged out, not
+        expired) and the account is active at the auth revision recorded at approval - logging out
+        the approving device, a password reset (auth revision change) or a suspension all invalidate
+        the link.
+        Unknown, expired, already claimed or invalidated requests return the same 400
+        DEVICE_LINK_FAILED. No password is changed and no admin elevation or Console session is
+        created.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ClaimDeviceLinkRequest'}
+      responses:
+        '200':
+          description: Approved; the new device's own session
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TokenPair'}
+        '202':
+          description: Not approved yet
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [status]
+                properties:
+                  status: {type: string, enum: [pending]}
+        '400':
+          description: INVALID_INPUT (malformed body) or DEVICE_LINK_FAILED
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /auth/refresh:
+    post:
+      tags: [Authentication]
+      summary: Rotate refresh token
+      description: Reuse of a consumed refresh token revokes its session; rotation does not extend the fixed session expiry.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [refresh_token]
+              properties:
+                refresh_token:
+                  type: string
+                  minLength: 43
+                  maxLength: 43
+                  pattern: '^[A-Za-z0-9_-]{43}$'
+      responses:
+        '200':
+          description: New token pair (previous refresh token revoked)
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TokenPair'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+  /auth/logout:
+    post:
+      tags: [Authentication]
+      summary: Revoke current session
+      responses:
+        '204':
+          description: Logged out
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+  /me:
+    get:
+      tags: [Authentication]
+      summary: Current user profile
+      description: Returns only the authenticated user's profile and server-computed role capability hints. Android uses the returned user ID to partition encrypted local tokens; capabilities are UI hints only and are never an authorization source.
+      responses:
+        '200':
+          description: Current user
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/UserProfile'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+    delete:
+      tags: [Authentication]
+      summary: Delete own account and revoke sessions, grants, and private data
+      description: Account deletion must honor backup-expiry limits in privacy notice.
+      responses:
+        '204': {description: Account deletion accepted/completed}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+  /me/username:
+    put:
+      tags: [Authentication]
+      operationId: changeUsername
+      summary: Confirm or change own username (ACCOUNT-01, ADR 0030)
+      description: |
+        Requires the current password. A migrated account (username_confirmed=false) may confirm or
+        change its generated username once without waiting; afterwards a change is allowed once every
+        30 days (409 USERNAME_CHANGE_TOO_SOON). The previous name is retired for this account and can
+        never be claimed by another account. Sending the current username only confirms it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ChangeUsernameRequest'}
+      responses:
+        '200':
+          description: Updated profile
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/UserProfile'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/ForbiddenOrRecoveryCooldown'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+  /me/recovery-codes:
+    post:
+      tags: [Authentication]
+      operationId: regenerateRecoveryCodes
+      summary: Replace own recovery codes (ACCOUNT-02, ADR 0030 §2)
+      description: |
+        Requires the current password (403 FORBIDDEN when wrong). Deletes every unused code of the
+        previous batch and returns ten new codes once, in the same transaction that writes an
+        auth.recovery_codes.regenerated audit event. Only SHA-256 digests are stored.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RegenerateRecoveryCodesRequest'}
+      responses:
+        '201':
+          description: New recovery codes, shown once
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RecoveryCodes'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/ForbiddenOrRecoveryCooldown'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+  /me/device-links/approve:
+    post:
+      tags: [Authentication]
+      operationId: approveDeviceLink
+      summary: Approve a new device's pairing code from a signed-in device (ACCOUNT-06, ADR 0030 §6)
+      description: |
+        Bearer session (the Android App). Approves an unexpired, unapproved request for the caller's
+        own account and records the approving session and auth revision; writes an
+        auth.device_link.approved audit event. Unknown, expired or already approved codes return the
+        same 400 DEVICE_LINK_FAILED. Limited per account (5 attempts / 15 minutes, cleared on
+        success). Blocked with 403 ACCOUNT_RECOVERY_COOLDOWN for 24 hours after a password reset
+        (ADR 0030 §5). The App only offers approval for an orbit://device-link whose server and
+        instance_id match the active server profile.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ApproveDeviceLinkRequest'}
+      responses:
+        '200':
+          description: Approved; the new device can now claim its session
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DeviceLinkApproval'}
+        '400':
+          description: INVALID_INPUT (malformed body) or DEVICE_LINK_FAILED
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/ForbiddenOrRecoveryCooldown'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+  /devices:
+    get:
+      tags: [Devices]
+      summary: Own registered devices
+      responses:
+        '200':
+          description: Own devices
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: '#/components/schemas/Device'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+    post:
+      tags: [Devices]
+      summary: Register and bind an Android device to the current owner session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DeviceCreate'}
+      responses:
+        '201':
+          description: Device registered
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Device'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /devices/{id}:
+    parameters:
+    - $ref: '#/components/parameters/ResourceId'
+    patch:
+      tags: [Devices]
+      summary: Update own device preferences (primary device / battery sharing)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              minProperties: 1
+              properties:
+                is_primary: {type: boolean}
+                battery_shared: {type: boolean}
+      responses:
+        '200':
+          description: Device updated
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Device'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    delete:
+      tags: [Devices]
+      summary: Revoke own device and sessions
+      responses:
+        '204': {description: Revoked}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /devices/{id}/push-subscription:
+    parameters:
+    - $ref: '#/components/parameters/ResourceId'
+    put:
+      tags: [Devices]
+      summary: Register or rotate the current device's UnifiedPush endpoint
+      description: >
+        Stores one active encrypted Web Push subscription for the authenticated device.
+        Endpoint and key material are write-only and are never returned by Orbit.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PushSubscriptionUpsert'}
+      responses:
+        '204': {description: Subscription stored}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+    delete:
+      tags: [Devices]
+      summary: Remove the current device's UnifiedPush subscription
+      responses:
+        '204': {description: Subscription removed}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /friends:
+    get:
+      tags: [Friends]
+      summary: Current user friends and invitations
+      responses:
+        '200':
+          description: Friends
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: '#/components/schemas/Friendship'}
+  /friends/invitations:
+    post:
+      tags: [Friends]
+      summary: Invite another user (no sharing implied)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [addressee_id]
+              properties:
+                addressee_id: {type: string, format: uuid}
+      responses:
+        '201':
+          description: Invitation created
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Friendship'}
+        '403': {$ref: '#/components/responses/ForbiddenOrRecoveryCooldown'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /friends/invitations/{id}/accept:
+    parameters:
+    - $ref: '#/components/parameters/ResourceId'
+    post:
+      tags: [Friends]
+      summary: Accept own incoming invitation
+      responses:
+        '200':
+          description: Accepted
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Friendship'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /friends/invitations/{id}/decline:
+    parameters:
+    - $ref: '#/components/parameters/ResourceId'
+    post:
+      tags: [Friends]
+      summary: Decline own incoming invitation
+      responses:
+        '200':
+          description: Declined
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Friendship'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /friends/{id}:
+    parameters:
+    - $ref: '#/components/parameters/ResourceId'
+    delete:
+      tags: [Friends]
+      summary: Remove own friendship and revoke associated grants
+      responses:
+        '204': {description: Removed}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /friends/{id}/block:
+    parameters:
+    - $ref: '#/components/parameters/ResourceId'
+    post:
+      tags: [Friends]
+      summary: Block a participant and revoke both directions of sharing
+      responses:
+        '200':
+          description: Blocked friendship
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Friendship'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /sharing/grants:
+    get:
+      tags: [Sharing]
+      summary: Current user's outgoing sharing grants
+      responses:
+        '200':
+          description: Own grants
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: '#/components/schemas/SharingGrant'}
+  /sharing/grants/{viewer_id}:
+    parameters:
+    - name: viewer_id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    put:
+      tags: [Sharing]
+      summary: Owner explicitly enables or changes own per-viewer grant
+      description: Accepted friendship required; no implicit sharing on friend acceptance. Saving a paused or revoked grant makes it active again (POST .../resume keeps the stored scopes instead). Refused with 403 ACCOUNT_RECOVERY_COOLDOWN, including scope changes of an active grant, while the owner is in the 24 h post-recovery cooldown; DELETE stays available.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/GrantUpdate'}
+      responses:
+        '200':
+          description: Grant updated
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SharingGrant'}
+        '403': {$ref: '#/components/responses/ForbiddenOrRecoveryCooldown'}
+        '409': {$ref: '#/components/responses/Conflict'}
+    delete:
+      tags: [Sharing]
+      summary: Owner immediately revokes grant to given viewer
+      responses:
+        '204': {description: Revoked}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /sharing/grants/{viewer_id}/resume:
+    parameters:
+    - name: viewer_id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    post:
+      tags: [Sharing]
+      operationId: resumeSharingGrant
+      summary: Owner resumes a grant paused by the viewer's administrator-assisted reset (ACCOUNT-05, ADR 0030 §5)
+      description: |
+        Only the location owner. Re-activates a `paused` grant with its stored scopes and clears
+        `pause_reason`; geofence subscriptions disabled by the pause stay disabled. No request body.
+        404 when no grant exists, 409 when the grant is not paused or the friendship is no longer
+        accepted. Blocked with 403 ACCOUNT_RECOVERY_COOLDOWN while the caller is in its own
+        post-recovery cooldown. The ADR names this `/sharing-grants/{id}/resume`; Orbit addresses
+        grants by viewer_id (docs/13).
+      responses:
+        '200':
+          description: Grant active again
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SharingGrant'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/ForbiddenOrRecoveryCooldown'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /locations:
+    post:
+      tags: [Locations]
+      summary: Upload own device location (idempotent by client_event_id)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/LocationIngest'}
+      responses:
+        '202':
+          description: Accepted / idempotent replay
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/IngestReceipt'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '429': {description: Rate limited}
+  /locations/me/latest:
+    get:
+      tags: [Locations]
+      summary: Latest position for own primary sharing device
+      responses:
+        '200':
+          description: Own latest, null if none
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/VisibleLocation'
+                - type: 'null'
+        '401': {$ref: '#/components/responses/Unauthorized'}
+  /locations/friends/latest:
+    get:
+      tags: [Locations]
+      summary: Latest positions of current user's explicitly authorized friends
+      description: Must filter each result by current friendship and active sharing grant.
+      responses:
+        '200':
+          description: Only authorized records; missing grants yield no record
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: '#/components/schemas/VisibleLocation'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+  /me/location-history/preferences:
+    get:
+      tags: [Locations]
+      operationId: getOwnLocationHistoryPreferences
+      summary: Read own location-history consent and retention settings
+      description: History is disabled until the authenticated user explicitly opts in. Owner/Admin roles do not grant access to another account's history.
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Own settings; absent preference rows return disabled with the default retention.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/HistoryPreferences'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    put:
+      tags: [Locations]
+      operationId: updateOwnLocationHistoryPreferences
+      summary: Explicitly enable/disable own history and set retention
+      description: Enabling only affects future accepted samples. Disabling immediately deletes stored samples and their trip groups. Retention is limited by the configured server maximum.
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/HistoryPreferenceUpdate'}
+      responses:
+        '200':
+          description: Updated settings.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/HistoryPreferences'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /me/location-history:
+    get:
+      tags: [Locations]
+      operationId: listOwnLocationHistory
+      summary: List own derived trip summaries
+      description: from is inclusive and to is exclusive. Query window is at most 7 days and cannot start more than 90 days ago. Returns an empty list when history is disabled.
+      security:
+      - bearerAuth: []
+      parameters:
+      - {$ref: '#/components/parameters/HistoryFrom'}
+      - {$ref: '#/components/parameters/HistoryTo'}
+      - {$ref: '#/components/parameters/HistoryTripLimit'}
+      - {$ref: '#/components/parameters/HistoryCursor'}
+      responses:
+        '200':
+          description: Own trip summaries, derived only from unexpired opted-in samples.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/HistoryTripPage'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/ForbiddenOrRecoveryCooldown'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    delete:
+      tags: [Locations]
+      operationId: clearOwnLocationHistory
+      summary: Immediately clear own stored location samples and trip groups
+      security:
+      - bearerAuth: []
+      responses:
+        '204':
+          description: History cleared; opt-in preference is unchanged.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /me/location-history/{tripID}/route:
+    get:
+      tags: [Locations]
+      operationId: getOwnLocationHistoryRoute
+      summary: Read a page of own route samples for one trip
+      description: Each page rechecks the active owner, opt-in, retention and active primary device. Route points contain no Place data; gap_before marks a segment boundary that clients must not interpolate.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: tripID
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - {$ref: '#/components/parameters/HistoryRouteLimit'}
+      - {$ref: '#/components/parameters/HistoryCursor'}
+      responses:
+        '200':
+          description: Own route page.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/HistoryRoutePage'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/ForbiddenOrRecoveryCooldown'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /users/{ownerID}/location-history:
+    get:
+      tags: [Locations]
+      operationId: listSharedLocationHistory
+      summary: List a friend's trip summaries when current history scope permits
+      description: Requires active viewer and owner, accepted unblocked friendship, current can_view_latest AND can_view_history grants, owner opt-in and an active primary device. Missing/denied owners return the same 404. Admin/Owner roles do not bypass sharing.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: ownerID
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - {$ref: '#/components/parameters/HistoryFrom'}
+      - {$ref: '#/components/parameters/HistoryTo'}
+      - {$ref: '#/components/parameters/HistoryTripLimit'}
+      - {$ref: '#/components/parameters/HistoryCursor'}
+      responses:
+        '200':
+          description: Currently authorized friend's derived trip summaries.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/HistoryTripPage'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /users/{ownerID}/location-history/{tripID}/route:
+    get:
+      tags: [Locations]
+      operationId: getSharedLocationHistoryRoute
+      summary: Read a currently authorized friend's route page
+      description: Rechecks friendship, both current sharing scopes, owner opt-in, retention and active primary device for every page. Denied and missing data share the same 404; response contains no Place information.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: ownerID
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: tripID
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - {$ref: '#/components/parameters/HistoryRouteLimit'}
+      - {$ref: '#/components/parameters/HistoryCursor'}
+      responses:
+        '200':
+          description: Currently authorized friend's route page.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/HistoryRoutePage'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /realtime/ticket:
+    post:
+      tags: [Realtime]
+      operationId: createRealtimeTicket
+      summary: Mint one-time short-lived WS ticket bound to active session
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: One-time ticket expires within 30 seconds and is bound to the active device session and Instance
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ticket, expires_at]
+                properties:
+                  ticket: {type: string, minLength: 43, maxLength: 43, pattern: '^[A-Za-z0-9_-]{43}$'}
+                  expires_at: {type: string, format: date-time}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '503': {description: Realtime service unavailable}
+      description: Ticket hash is stored once. Send ticket only in the first JSON `auth` frame to `/ws`; never put it in the URL.
+  /ws:
+    get:
+      tags: [Realtime]
+      operationId: connectRealtime
+      summary: Upgrade to authenticated M2 friends.latest WebSocket
+      security: []
+      description: Rejects URL query parameters, cookies and browser Origin. The first bounded text frame must contain `{v:1,type:"auth",ticket}`. No location event is sent until the ticket is consumed and the active session/device is checked. Only `friends.latest` is accepted.
+      responses:
+        '101': {description: WebSocket protocol upgrade}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '503': {description: Realtime service unavailable}
+  /admin/auth/login:
+    post:
+      tags: [Admin]
+      summary: Login with same username/password as Android, owner/admin only; starts MFA challenge
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/LoginRequest'}
+      responses:
+        '200':
+          description: Requires next MFA step; no privileged access yet
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [mfa_required]
+                properties:
+                  mfa_required: {type: boolean, const: true}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+      description: User role is never granted Console login even with correct password. Avoid account
+        enumeration in response. Requires an Origin header exactly matching configured
+        server_settings.console_origin. Sets an HttpOnly, Secure, SameSite=Strict
+        __Host-orbit-admin-mfa cookie; no challenge token is returned in the body.
+      parameters:
+      - $ref: '#/components/parameters/ConsoleOrigin'
+  /admin/auth/mfa/verify:
+    post:
+      tags: [Admin]
+      summary: Complete admin MFA and set secure session cookie
+      security:
+      - adminMfaChallenge: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: {type: string, minLength: 6, maxLength: 8}
+      responses:
+        '204': {description: MFA verified and session established}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+      parameters:
+      - $ref: '#/components/parameters/ConsoleOrigin'
+      description: Requires the HttpOnly browser-bound MFA challenge cookie. On success sets
+        the Secure HttpOnly admin session cookie and the readable double-submit CSRF cookie.
+  /admin/auth/logout:
+    post:
+      tags: [Admin]
+      summary: End admin cookie session
+      security:
+      - adminCookie: []
+      parameters:
+      - $ref: '#/components/parameters/ConsoleOrigin'
+      - $ref: '#/components/parameters/ConsoleCsrfToken'
+      description: Requires exact configured Origin and matching CSRF cookie/header token.
+      responses:
+        '204': {description: Session ended}
+  /admin/overview:
+    get:
+      tags: [Admin]
+      operationId: getAdminOverview
+      summary: Aggregate operational stats without any personal position
+      security: &id001
+      - adminCookie: []
+      - adminElevation: []
+      description: >-
+        Requires owner/admin and the admin.overview.read capability, rechecked for every request.
+        active_devices counts active devices seen in the last 2 minutes; location_ingest_5m counts
+        deduplicated ingest metadata from the last 5 minutes; ws_connections is the current authenticated
+        WebSocket connection count. No per-user identifiers, coordinates, speed, or Place data is returned.
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '200':
+          description: Overview
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminOverview'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /admin/users:
+    get:
+      tags: [Admin]
+      operationId: adminListUsers
+      summary: List users for admin only; no location fields
+      security: *id001
+      parameters:
+      - $ref: '#/components/parameters/Limit'
+      - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: User list
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items, next_cursor]
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: '#/components/schemas/AdminUserSummary'}
+                  next_cursor:
+                    type: [string, 'null']
+                    format: uuid
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+      description: Only Owner/Admin with the server-derived user-status capability. The page contains only role=user accounts and exposes no email, coordinates, speed, Place or trip data.
+  /admin/devices:
+    get:
+      tags: [Admin]
+      operationId: adminListDevices
+      summary: List privacy-minimized device health summaries
+      security: *id001
+      parameters:
+      - $ref: '#/components/parameters/Limit'
+      - $ref: '#/components/parameters/DeviceCursor'
+      description: >-
+        Requires owner/admin and admin.devices.read, rechecked transactionally for each request.
+        Uses server-side pagination. device_ref and cursor are lowercase SHA-256 pseudonyms derived
+        from device UUIDs; raw IDs, user identity, device names, coordinates, speed and Place are never returned.
+        battery_pct is returned only when the device explicitly opted into battery sharing. Device status
+        describes account/device registration state and does not mean the device is currently online.
+      responses:
+        '200':
+          description: Privacy-minimized device summaries
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items, next_cursor]
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: '#/components/schemas/AdminDeviceSummary'}
+                  next_cursor:
+                    type: [string, 'null']
+                    pattern: '^[0-9a-f]{64}$'
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /admin/users/{id}/suspend:
+    parameters:
+    - $ref: '#/components/parameters/ResourceId'
+    post:
+      tags: [Admin]
+      operationId: adminSuspendUser
+      summary: Suspend user with audited reason (admin only)
+      security: *id001
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: {type: string, minLength: 5, maxLength: 250}
+      responses:
+        '204': {description: Suspended; sessions revoked}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+      description: Owner/Admin may suspend regular users only; privileged and deleted accounts are not targets. Requires reason, recent MFA, and audit; all target sessions are revoked.
+  /admin/users/{id}/reactivate:
+    parameters:
+    - $ref: '#/components/parameters/ResourceId'
+    post:
+      tags: [Admin]
+      operationId: adminReactivateUser
+      summary: Reactivate suspended user with audited reason (admin only)
+      security: *id001
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: {type: string, minLength: 5, maxLength: 250}
+      responses:
+        '204': {description: Reactivated}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+      description: Owner/Admin may reactivate suspended regular users only. Requires reason, recent MFA, and audit; previous sessions remain revoked.
+  /admin/users/{id}/password-reset-codes:
+    parameters:
+    - $ref: '#/components/parameters/ResourceId'
+    post:
+      tags: [Admin]
+      operationId: adminIssuePasswordResetCode
+      summary: Issue a one-time password reset code (ACCOUNT-03, ADR 0030 §3)
+      description: |
+        Capability admin.users.password_reset. Owner may target Admin and User; Admin may target User
+        only; nobody may target themselves or an Owner (Owner recovery is the host CLI). Target must be
+        active. Requires MFA within the last 5 minutes; Console cookie sessions need the exact Origin and
+        X-CSRF-Token, the App needs a valid admin elevation. Issuing revokes any earlier unused code of
+        the target. The code (80 bits, XXXX-XXXX-XXXX-XXXX) is returned once, valid 30 minutes, single
+        use; only its SHA-256 digest is stored. Clients render the
+        orbit://reset?server=<https>&instance_id=<uuid>&code=<code> link as a local QR; it is never sent
+        to a third-party service. Audit admin.user.password_reset_issued stores the reason; the audit
+        API does not return it.
+      security: *id001
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reason]
+              properties:
+                reason: {type: string, minLength: 5, maxLength: 250}
+      responses:
+        '201':
+          description: Code issued; shown once
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PasswordResetCode'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+    delete:
+      tags: [Admin]
+      operationId: adminRevokePasswordResetCode
+      summary: Revoke the outstanding password reset code (ACCOUNT-03)
+      description: Same authorization as issuing (also for a suspended target). 404 when no unexpired unused code exists. Audit admin.user.password_reset_revoked.
+      security: *id001
+      responses:
+        '204': {description: Revoked}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /admin/audit-events:
+    get:
+      tags: [Admin]
+      operationId: adminListAuditEvents
+      summary: Minimal audit records; no free-text reasons, metadata or location data
+      security: *id001
+      parameters:
+      - $ref: '#/components/parameters/Limit'
+      - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Minimal audit events
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items, next_cursor]
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: '#/components/schemas/AuditEvent'}
+                  next_cursor:
+                    type: [string, 'null']
+                    pattern: '^[1-9][0-9]*$'
+                    description: Decimal audit event ID cursor; null when no more events remain.
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+      description: 'Owner/Admin with admin.audit.read. reason and arbitrary metadata are never returned.'
+  /admin/services:
+    get:
+      tags: [Admin]
+      operationId: adminListServices
+      summary: Service statuses without credentials or position data
+      security: *id001
+      description: >-
+        Requires owner/admin and the admin.services.read capability, rechecked for every request.
+        Returns only static service names, healthy/down status and health-check time. Probe errors,
+        connection strings, credentials, metadata and location data are never returned.
+      responses:
+        '200':
+          description: Service health summary
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [name, status, updated_at]
+                      properties:
+                        name: {type: string, enum: [api, postgres, redis]}
+                        status: {type: string, enum: [healthy, degraded, down]}
+                        updated_at: {type: string, format: date-time}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /admin/settings:
+    get:
+      tags: [Admin]
+      summary: Read non-secret deployment settings (admin only)
+      operationId: adminGetSettings
+      security: *id001
+      responses:
+        '200':
+          description: Non-secret effective deployment settings and configured status; secrets are never returned
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminSettings'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+      description: 'Requires owner/admin and admin.settings.read. No secret values, private coordinates, or Place data.'
+    patch:
+      tags: [Admin]
+      summary: Reject settings requiring redeployment until runtime mutation is supported
+      operationId: adminUpdateSettings
+      security: *id001
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AdminSettingsPatch'}
+      responses:
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409':
+          description: Settings are environment-managed; update deployment configuration and redeploy (code REDEPLOY_REQUIRED)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+      description: Requires role-specific write capability, recent MFA and Cookie CSRF. Environment-managed fields are not persisted as no-ops and return 409 REDEPLOY_REQUIRED until runtime mutation is implemented.
+  /admin/backups:
+    get:
+      operationId: adminGetBackupStatus
+      tags: [Admin]
+      summary: Backup metadata status only; no private archive download
+      security: *id001
+      responses:
+        '200':
+          description: Backup status
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/BackupStatus'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+      description: Owner/Admin with `admin.backups.read`; reports only server-visible backup metadata, with no archive path or download.
+  /admin/notifications:
+    get:
+      tags: [Admin]
+      summary: Aggregated push health without message content
+      operationId: adminGetNotificationsHealth
+      security: *id001
+      description: Requires Owner/Admin capability `admin.notifications.read`. UnifiedPush is Orbit's only push provider and must be configured before the Server starts; `not_configured` is retained only for fail-closed test/diagnostic snapshots. Counts are aggregate-only and do not assert external provider health.
+      responses:
+        '200':
+          description: Aggregate push health only; no message body, coordinates or delivery token.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PushHealth'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /admin/logs:
+    get:
+      tags: [Admin]
+      summary: Read the bounded, sanitized in-memory operational log feed
+      operationId: adminListLogs
+      security: *id001
+      description: >-
+        Requires Owner/Admin and admin.logs.read. Only allowlisted event codes, levels, timestamps and
+        optional request duration are returned. Raw messages and attributes are never exposed. The feed
+        is bounded process memory and is lost on restart; it is not durable monitoring or a replacement
+        for deployment-side stdout collection.
+      parameters:
+        - in: query
+          name: limit
+          schema: {type: integer, minimum: 1, maximum: 100, default: 50}
+        - in: query
+          name: cursor
+          schema: {type: string, pattern: '^[1-9][0-9]*$'}
+          description: Exclusive decimal event ID cursor for older entries.
+      responses:
+        '200':
+          description: Sanitized log event page
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminLogsPage'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /admin/access/step-up:
+    post:
+      tags:
+      - Admin
+      summary: Android owner/admin app admin unlock using same account password plus MFA
+      description: Requires current normal Android session bearerAuth; user role denied. Returns a separate
+        short-lived elevation bound server-side to the current session, role revision, device and this Instance.
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminStepUpRequest'
+      responses:
+        '200':
+          description: Short-lived elevation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminStepUpToken'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          description: Rate limited
+  /admin/access/me:
+    get:
+      tags:
+      - Admin
+      summary: Current authenticated admin role and capabilities (Cookie or short-lived elevation)
+      security: *id001
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminAccessInfo'
+  /admin/users/{id}/role:
+    parameters:
+    - $ref: '#/components/parameters/ResourceId'
+    put:
+      tags:
+      - Admin
+      summary: 'Owner only: assign or revoke admin role, cannot assign owner'
+      security: *id001
+      description: Recent MFA step-up + audit required, cannot alter owner; revokes affected admin sessions
+        immediately.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminRoleUpdate'
+      responses:
+        '204':
+          description: Role updated and prior privileged sessions revoked
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/owner/transfer:
+    post:
+      tags:
+      - Admin
+      summary: 'Owner only: transfer ownership atomically to an existing admin'
+      security: *id001
+      description: Recent MFA and second explicit confirmation required; transfer and role revisions committed
+        atomically with audit. Last owner cannot be deleted or suspended.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OwnerTransferRequest'
+      responses:
+        '204':
+          description: Ownership transferred
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /places:
+    get:
+      operationId: listOwnedPlaces
+      tags:
+      - Places
+      summary: List only own private Places (M5)
+      responses:
+        '200':
+          description: Owned Places
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Place'
+    post:
+      operationId: createOwnedPlace
+      tags:
+      - Places
+      summary: Create own Place (M5)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlaceInput'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Place'
+  /places/{id}:
+    parameters:
+    - $ref: '#/components/parameters/ResourceId'
+    patch:
+      operationId: updateOwnedPlace
+      tags:
+      - Places
+      summary: Edit own Place only (M5)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              minProperties: 1
+              description: When coordinates are changed, both lat and lon are required.
+              properties: &id007
+                name: &id002
+                  type: string
+                  minLength: 1
+                  maxLength: 80
+                icon_key: &id003
+                  type: string
+                  enum:
+                  - home
+                  - work
+                  - school
+                  - custom
+                lat: &id004
+                  type: number
+                  minimum: -90
+                  maximum: 90
+                lon: &id005
+                  type: number
+                  minimum: -180
+                  maximum: 180
+                radius_m: &id006
+                  type: integer
+                  minimum: 50
+                  maximum: 5000
+                priority: &id008
+                  type: integer
+                  minimum: -100
+                  maximum: 100
+                  default: 0
+                enabled: &id009
+                  type: boolean
+                  default: true
+              allOf:
+              - if:
+                  properties:
+                    lat: {}
+                  required: [lat]
+                then:
+                  properties:
+                    lon: {}
+                  required: [lon]
+              - if:
+                  properties:
+                    lon: {}
+                  required: [lon]
+                then:
+                  properties:
+                    lat: {}
+                  required: [lat]
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Place'
+    delete:
+      operationId: deleteOwnedPlace
+      tags:
+      - Places
+      summary: Delete own Place (M5)
+      responses:
+        '204':
+          description: Deleted
+  /users/{ownerID}/geofence-options:
+    parameters:
+    - name: ownerID
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    get:
+      operationId: listGeofenceOptions
+      tags: [Places]
+      summary: List Place IDs the authenticated viewer may subscribe to
+      description: >
+        Rechecks accepted, unblocked friendship and current owner grant on every request.
+        Requires can_view_latest and can_receive_geofence. Returns opaque Place IDs only:
+        never the owner's Place name, center, radius, or membership.
+      responses:
+        '200':
+          description: Eligible Place IDs only
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/GeofenceOptionsPage'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /users/{ownerID}/geofence-subscriptions:
+    parameters:
+    - name: ownerID
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    get:
+      operationId: listGeofenceSubscriptions
+      tags: [Places]
+      summary: List current viewer's authorized geofence subscriptions
+      description: >
+        Rechecks friendship and current can_view_latest plus can_receive_geofence on every request.
+        Returns only Place ID, the viewer's private alias, enabled and timestamp; never owner Place name or geometry.
+      responses:
+        '200':
+          description: Viewer aliases only
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/GeofenceSubscriptionsPage'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /users/{ownerID}/geofence-subscriptions/{placeID}:
+    parameters:
+    - name: ownerID
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    - name: placeID
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    put:
+      operationId: upsertGeofenceSubscription
+      tags: [Places]
+      summary: Create or update the viewer's geofence subscription
+      description: >
+        Requires current friendship and can_view_latest plus can_receive_geofence. Alias is
+        supplied by the viewer; Place geometry/name are never returned. Enabling is explicit opt-in.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/GeofenceSubscriptionInput'}
+      responses:
+        '200':
+          description: Updated viewer alias subscription
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/GeofenceSubscription'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    delete:
+      operationId: deleteGeofenceSubscription
+      tags: [Places]
+      summary: Delete the viewer's geofence subscription
+      description: Rechecks current friendship and geofence authorization; hidden/not-owned resources return 404.
+      responses:
+        '204': {description: Subscription removed}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /notifications:
+    get:
+      operationId: listNotifications
+      tags: [Notifications]
+      summary: List the authenticated user's notification inbox
+      description: Bounded page; entries contain only an allowlisted kind, optional viewer alias/message key, and timestamps.
+      parameters:
+      - name: limit
+        in: query
+        description: Page size, default 20.
+        schema: {type: integer, minimum: 1, maximum: 50, default: 20}
+      responses:
+        '200':
+          description: Notification page
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/NotificationPage'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+  /notifications/{notificationID}/read:
+    parameters:
+    - name: notificationID
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    post:
+      operationId: markNotificationRead
+      tags: [Notifications]
+      summary: Mark own notification as read
+      description: Only the recipient can read it; other IDs return the same 404 as missing items.
+      responses:
+        '200':
+          description: Updated recipient-owned notification
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/NotificationItem'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /notifications/{notificationID}/ack:
+    parameters:
+    - name: notificationID
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    post:
+      operationId: acknowledgeNotificationDelivery
+      tags: [Notifications]
+      summary: Acknowledge receipt after authenticated inbox refetch
+      description: >
+        The Android UnifiedPush receiver sends this only after an authenticated inbox refetch
+        succeeds. It records provider_accepted for the recipient without marking the notification read.
+        The request body and push payload contain no notification content or location.
+      responses:
+        '204': {description: Delivery acknowledgement recorded}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /sos:
+    post:
+      operationId: createSOS
+      tags: [Notifications]
+      summary: Send an explicitly confirmed SOS to selected recipients
+      description: >
+        Only the authenticated user can trigger SOS. The server stores an event and inbox metadata;
+        no coordinates or Place data are included in the push adapter payload. A 201 response means
+        server received the event, not that a provider or emergency service delivered it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SOSInput'}
+      responses:
+        '201':
+          description: Event accepted by Orbit Server
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SOSReceipt'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+  /sos/{sosID}:
+    parameters:
+    - name: sosID
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    get:
+      operationId: getSOSStatus
+      tags: [Notifications]
+      summary: Read status of own SOS event
+      description: >
+        Only the event owner can read status. Status is server_received or recipient_viewed
+        (and provider_accepted only if a provider reports it); it never means rescue is on the way.
+      responses:
+        '200':
+          description: Own SOS event status
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SOSReceipt'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /friends/{recipientID}/quick-messages:
+    parameters:
+    - name: recipientID
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    post:
+      operationId: sendQuickMessage
+      tags: [Notifications]
+      summary: Send a confirmed allowlisted quick message to a friend
+      description: Requires current accepted, unblocked friendship. Recipient is bound from the path; arbitrary text is not accepted.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/QuickMessageInput'}
+      responses:
+        '201':
+          description: Quick message accepted by Orbit Server
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/NotificationItem'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque
+      description: Random bearer tokens; only their hashes are stored by Orbit Server.
+    adminCookie:
+      type: apiKey
+      in: cookie
+      name: __Host-orbit-admin-session
+      description: Secure, HttpOnly, SameSite=Strict, Path=/ session cookie; never returned in JSON.
+    adminMfaChallenge:
+      type: apiKey
+      in: cookie
+      name: __Host-orbit-admin-mfa
+      description: Short-lived HttpOnly, Secure, SameSite=Strict browser-bound MFA challenge cookie.
+    adminElevation:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque-or-JWT
+      description: Short-lived admin audience token (<=5 min) bound to Android instance/user/device/session,
+        never regular user access bearer.
+  parameters:
+    ResourceId:
+      name: id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    Limit:
+      name: limit
+      in: query
+      schema: {type: integer, minimum: 1, maximum: 100, default: 50}
+    Cursor:
+      name: cursor
+      in: query
+      schema: {type: string}
+    HistoryFrom:
+      name: from
+      in: query
+      required: true
+      description: Inclusive RFC3339 timestamp; no earlier than 90 days before the current time.
+      schema: {type: string, format: date-time}
+    HistoryTo:
+      name: to
+      in: query
+      required: true
+      description: Exclusive RFC3339 timestamp; must be after from and no more than 7 days later.
+      schema: {type: string, format: date-time}
+    HistoryTripLimit:
+      name: limit
+      in: query
+      description: Maximum number of trip summaries in this page.
+      schema: {type: integer, minimum: 1, maximum: 50, default: 20}
+    HistoryRouteLimit:
+      name: limit
+      in: query
+      description: Maximum number of route samples in this page.
+      schema: {type: integer, minimum: 1, maximum: 500, default: 250}
+    HistoryCursor:
+      name: cursor
+      in: query
+      description: Opaque pagination token; do not inspect or modify.
+      schema: {type: string, maxLength: 256}
+    DeviceCursor:
+      name: cursor
+      in: query
+      description: Lowercase SHA-256 device pseudonym cursor; never a raw device UUID.
+      schema: {type: string, pattern: '^[0-9a-f]{64}$'}
+    ConsoleOrigin:
+      name: Origin
+      in: header
+      required: true
+      description: Must exactly match the configured HTTPS server_settings.console_origin.
+      schema: {type: string, format: uri}
+    ConsoleCsrfToken:
+      name: X-CSRF-Token
+      in: header
+      required: true
+      description: Must match the readable __Host-orbit-admin-csrf cookie.
+      schema: {type: string, pattern: '^[A-Za-z0-9_-]{43}$'}
+    BootstrapToken:
+      name: X-Orbit-Bootstrap-Token
+      in: header
+      required: true
+      description: One-time deployment secret; never return or persist it in Orbit responses.
+      schema: {type: string, minLength: 43, maxLength: 64}
+  responses:
+    BadRequest:
+      description: Invalid input
+      headers:
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
+    Unauthorized:
+      description: >-
+        Authentication required (UNAUTHORIZED). A token whose session was revoked by a password reset
+        gets SESSION_REVOKED with `reason: password_reset` and `revoked_at` (ADR 0030 §5).
+      headers:
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
+    Forbidden:
+      description: Not authorized; no private data exposed
+      headers:
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
+    ForbiddenOrRecoveryCooldown:
+      description: >-
+        FORBIDDEN, or ACCOUNT_RECOVERY_COOLDOWN with `retry_after` (seconds) while the caller is within
+        24 hours of a password reset (ADR 0030 §5).
+      headers:
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+        Retry-After:
+          description: Seconds until the cooldown ends; only with ACCOUNT_RECOVERY_COOLDOWN.
+          schema: {type: integer, minimum: 1}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
+    Conflict:
+      description: Conflicting resource state
+      headers:
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
+    NotFound:
+      description: Resource not found
+      headers:
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
+    RateLimited:
+      description: Request rate limited; honor Retry-After when provided.
+      headers:
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
+  headers:
+    NoStore:
+      description: Authentication responses must not be cached.
+      schema: {type: string, const: no-store}
+  schemas:
+    HealthStatus:
+      type: object
+      required: [status]
+      properties:
+        status: {type: string, enum: [ok, degraded]}
+    BootstrapStatus:
+      type: object
+      additionalProperties: false
+      required: [state]
+      properties:
+        state: {type: string, enum: [setup_required, initialized]}
+    BootstrapChallengeRequest:
+      type: object
+      additionalProperties: false
+      required: [username, display_name, password, password_confirmation]
+      properties:
+        username:
+          $ref: '#/components/schemas/Username'
+        display_name: {type: string, minLength: 1, maxLength: 80}
+        password: {type: string, minLength: 12, maxLength: 128}
+        password_confirmation: {type: string, minLength: 12, maxLength: 128}
+    BootstrapChallenge:
+      type: object
+      additionalProperties: false
+      required: [challenge_token, provisioning_uri, expires_at]
+      properties:
+        challenge_token: {type: string, minLength: 32, maxLength: 128}
+        provisioning_uri: {type: string, format: uri, pattern: '^otpauth://totp/'}
+        expires_at: {type: string, format: date-time}
+    BootstrapCompleteRequest:
+      type: object
+      additionalProperties: false
+      required: [challenge_token, code]
+      properties:
+        challenge_token: {type: string, minLength: 32, maxLength: 128}
+        code: {type: string, pattern: '^[0-9]{6}$'}
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, request_id]
+          properties:
+            code: {type: string}
+            message: {type: string}
+            request_id: {type: string}
+            reason:
+              type: string
+              enum: [password_reset]
+              description: Only with SESSION_REVOKED.
+            revoked_at:
+              type: string
+              format: date-time
+              description: Only with SESSION_REVOKED.
+            retry_after:
+              type: integer
+              minimum: 1
+              description: Seconds; only with ACCOUNT_RECOVERY_COOLDOWN.
+    RegisterRequest:
+      type: object
+      additionalProperties: false
+      required: [username, password, display_name]
+      properties:
+        username:
+          $ref: '#/components/schemas/Username'
+        password: {type: string, minLength: 12, maxLength: 128}
+        display_name: {type: string, minLength: 1, maxLength: 80}
+        invite_code: {type: string, maxLength: 128}
+    RegistrationInvitationCreate:
+      type: object
+      additionalProperties: false
+      properties:
+        expires_in_seconds:
+          type: integer
+          minimum: 3600
+          maximum: 2592000
+          default: 604800
+    RegistrationInvitation:
+      type: object
+      additionalProperties: false
+      required: [id, creator_id, created_at, expires_at, max_uses, use_count]
+      properties:
+        id: {type: string, format: uuid}
+        creator_id: {type: string, format: uuid}
+        created_at: {type: string, format: date-time}
+        expires_at: {type: string, format: date-time}
+        max_uses: {type: integer, const: 1}
+        use_count: {type: integer, minimum: 0, maximum: 1}
+        revoked_at: {type: [string, 'null'], format: date-time}
+        consumed_at: {type: [string, 'null'], format: date-time}
+    CreatedRegistrationInvitation:
+      allOf:
+      - $ref: '#/components/schemas/RegistrationInvitation'
+      - type: object
+        required: [code]
+        properties:
+          code:
+            type: string
+            minLength: 22
+            maxLength: 22
+            pattern: '^[A-Za-z0-9_-]{22}$'
+    LoginRequest:
+      type: object
+      additionalProperties: false
+      required: [username, password]
+      properties:
+        username:
+          type: string
+          minLength: 3
+          maxLength: 254
+          description: >-
+            Username (case-insensitive). For one release after migration 018 a legacy email is also
+            accepted (ADR 0030); clients must label the field as username.
+        password: {type: string, minLength: 1, maxLength: 128}
+    Username:
+      type: string
+      minLength: 3
+      maxLength: 32
+      pattern: '^[a-z0-9](?:[a-z0-9]|[._-](?![._-])){1,30}[a-z0-9]$'
+      description: >-
+        ASCII account identifier (ADR 0030). The server trims and lower-cases input before validating,
+        so clients may send mixed case. Reserved names and names retired by another account are
+        rejected with 409 USERNAME_UNAVAILABLE, indistinguishable from a taken name.
+    RecoveryCode:
+      type: string
+      minLength: 16
+      maxLength: 64
+      description: >-
+        80-bit code shown as XXXX-XXXX-XXXX-XXXX in Crockford base32. Input is case-insensitive;
+        '-' and spaces are ignored, O is read as 0 and I/L as 1.
+    RecoveryCodes:
+      type: object
+      additionalProperties: false
+      required: [recovery_codes]
+      properties:
+        recovery_codes:
+          type: array
+          minItems: 10
+          maxItems: 10
+          items:
+            type: string
+            pattern: '^[0-9A-HJKMNP-TV-Z]{4}(-[0-9A-HJKMNP-TV-Z]{4}){3}$'
+    RegenerateRecoveryCodesRequest:
+      type: object
+      additionalProperties: false
+      required: [current_password]
+      properties:
+        current_password: {type: string, minLength: 1, maxLength: 128}
+    PasswordResetRequest:
+      type: object
+      additionalProperties: false
+      required: [username, code, new_password]
+      properties:
+        username: {type: string, minLength: 1, maxLength: 64}
+        code:
+          $ref: '#/components/schemas/RecoveryCode'
+        new_password: {type: string, minLength: 12, maxLength: 128}
+    StartDeviceLinkRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        device_name: {type: string, maxLength: 80, description: Optional; empty means none.}
+    DeviceLinkStart:
+      type: object
+      additionalProperties: false
+      required: [code, claim_token, expires_at, poll_interval_seconds]
+      properties:
+        code:
+          $ref: '#/components/schemas/RecoveryCode'
+        claim_token: {type: string, pattern: '^[A-Za-z0-9_-]{43}$', description: Keep on the new device only.}
+        expires_at: {type: string, format: date-time}
+        poll_interval_seconds: {type: integer, minimum: 1}
+    ClaimDeviceLinkRequest:
+      type: object
+      additionalProperties: false
+      required: [claim_token]
+      properties:
+        claim_token: {type: string, maxLength: 64}
+    ApproveDeviceLinkRequest:
+      type: object
+      additionalProperties: false
+      required: [code]
+      properties:
+        code:
+          $ref: '#/components/schemas/RecoveryCode'
+    DeviceLinkApproval:
+      type: object
+      additionalProperties: false
+      required: [device_name, approved_at]
+      properties:
+        device_name: {type: [string, 'null'], maxLength: 80}
+        approved_at: {type: string, format: date-time}
+    PasswordResetCode:
+      type: object
+      additionalProperties: false
+      required: [code, expires_at]
+      properties:
+        code:
+          type: string
+          pattern: '^[0-9A-HJKMNP-TV-Z]{4}(-[0-9A-HJKMNP-TV-Z]{4}){3}$'
+          description: Shown once; never logged or stored in plaintext.
+        expires_at: {type: string, format: date-time}
+    RecoverRequest:
+      type: object
+      additionalProperties: false
+      required: [username, recovery_code, new_password]
+      properties:
+        username: {type: string, minLength: 1, maxLength: 64}
+        recovery_code:
+          $ref: '#/components/schemas/RecoveryCode'
+        new_password: {type: string, minLength: 12, maxLength: 128}
+    RegisteredUser:
+      type: object
+      additionalProperties: false
+      required: [id, username, display_name, status, created_at, role]
+      properties:
+        id: {type: string, format: uuid}
+        username:
+          $ref: '#/components/schemas/Username'
+        display_name: {type: string}
+        status: {type: string, enum: [active]}
+        created_at: {type: string, format: date-time}
+        role: {type: string, enum: [user]}
+        recovery_codes:
+          type: array
+          minItems: 10
+          maxItems: 10
+          items:
+            type: string
+            pattern: '^[0-9A-HJKMNP-TV-Z]{4}(-[0-9A-HJKMNP-TV-Z]{4}){3}$'
+    ChangeUsernameRequest:
+      type: object
+      additionalProperties: false
+      required: [username, current_password]
+      properties:
+        username:
+          $ref: '#/components/schemas/Username'
+        current_password: {type: string, minLength: 1, maxLength: 128}
+    TokenPair:
+      type: object
+      additionalProperties: false
+      required: [access_token, refresh_token, token_type, expires_in]
+      properties:
+        access_token: {type: string, minLength: 43, maxLength: 43, pattern: '^[A-Za-z0-9_-]{43}$'}
+        refresh_token: {type: string, minLength: 43, maxLength: 43, pattern: '^[A-Za-z0-9_-]{43}$'}
+        token_type: {type: string, const: Bearer}
+        expires_in: {type: integer, minimum: 1, description: Seconds}
+    UserProfile:
+      type: object
+      additionalProperties: false
+      required: [id, display_name, status, created_at, role]
+      properties:
+        id: {type: string, format: uuid}
+        username:
+          $ref: '#/components/schemas/Username'
+        username_confirmed:
+          type: boolean
+          description: >-
+            Returned by GET /me. False for accounts migrated from email until the user confirms or
+            changes the generated username once (PUT /me/username).
+        display_name: {type: string}
+        status: {type: string, enum: [active, suspended, deleted]}
+        created_at: {type: string, format: date-time}
+        role:
+          $ref: '#/components/schemas/Role'
+        capabilities:
+          type: array
+          items:
+            $ref: '#/components/schemas/Capability'
+          description: Server-calculated UI hints. Not an authorization source.
+        can_invite_users:
+          type: boolean
+          description: >-
+            Effective UI hint for invitation controls under the current registration policy (ADR 0024). Not an
+            authorization source; POST /registration-invitations rechecks it.
+        recovery_codes_remaining:
+          type: integer
+          minimum: 0
+          maximum: 10
+          description: >-
+            Returned by GET /me (ADR 0030 §2): unused recovery codes. Clients warn at 3 or fewer and at 0.
+        recovery_cooldown_until:
+          type: string
+          format: date-time
+          description: >-
+            Returned by GET /me while the 24 h post-recovery cooldown runs (ADR 0030 §5). UI hint only;
+            every blocked endpoint rechecks it and returns 403 ACCOUNT_RECOVERY_COOLDOWN.
+    DeviceCreate:
+      type: object
+      additionalProperties: false
+      required: [device_id, name, platform]
+      properties:
+        device_id:
+          type: string
+          format: uuid
+          description: >
+            Client-derived stable locator scoped to Instance, server URL, account, and installation.
+            It is not an authentication credential; ownership comes from the bearer principal.
+        name: {type: string, minLength: 1, maxLength: 80}
+        platform: {type: string, const: android}
+        app_version: {type: string}
+    Device:
+      type: object
+      required: [id, name, platform, is_primary, status, battery_shared]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        platform: {type: string}
+        app_version: {type: [string, 'null']}
+        is_primary: {type: boolean}
+        status: {type: string, enum: [active, revoked]}
+        last_seen_at: {type: [string, 'null'], format: date-time}
+        battery_pct: {type: [integer, 'null'], minimum: 0, maximum: 100}
+        battery_shared: {type: boolean}
+    PushSubscriptionUpsert:
+      type: object
+      additionalProperties: false
+      required: [endpoint, p256dh, auth]
+      properties:
+        endpoint:
+          type: string
+          format: uri
+          maxLength: 1000
+          description: UnifiedPush distributor Web Push endpoint; write-only.
+        p256dh:
+          type: string
+          description: Base64url P-256 public key; write-only.
+        auth:
+          type: string
+          description: Base64url Web Push authentication secret; write-only.
+    Friendship:
+      type: object
+      required: [id, requester_id, addressee_id, status]
+      properties:
+        id: {type: string, format: uuid}
+        requester_id: {type: string, format: uuid}
+        addressee_id: {type: string, format: uuid}
+        status: {type: string, enum: [pending, accepted, declined, blocked, removed]}
+        display_name:
+          type: string
+          description: Other participant display name for presentation; never an authorization input.
+    GrantUpdate:
+      type: object
+      additionalProperties: false
+      required: [can_view_latest]
+      properties:
+        can_view_latest: {type: boolean}
+        can_view_battery: {type: boolean, default: false}
+        can_view_history: {type: boolean, default: false}
+        can_receive_geofence: {type: boolean, default: false}
+        can_view_place:
+          type: boolean
+          default: false
+          description: Separate opt-in for revealing private named Place.
+        viewer_display_name:
+          type: string
+          description: Viewer display name for presentation; never an authorization input.
+    SharingGrant:
+      type: object
+      required: [owner_id, viewer_id, status, revision, can_view_latest, can_view_battery, can_view_history,
+          can_receive_geofence, can_view_place]
+      properties:
+        owner_id: {type: string, format: uuid}
+        viewer_id: {type: string, format: uuid}
+        status:
+          type: string
+          enum: [active, paused, revoked]
+          description: >-
+            paused (ADR 0030 §5) is denied exactly like revoked for latest location, history, Places
+            and WebSocket. The owner resumes it with PUT /sharing/grants/{viewer_id}.
+        pause_reason:
+          type: string
+          enum: [viewer_recovered_by_admin]
+          description: Present only while status is paused.
+        revision: {type: integer, minimum: 0}
+        can_view_latest: {type: boolean}
+        can_view_battery: {type: boolean}
+        can_view_history: {type: boolean}
+        can_receive_geofence: {type: boolean}
+        can_view_place:
+          type: boolean
+          default: false
+          description: Separate opt-in for revealing private named Place.
+    LocationIngest:
+      type: object
+      additionalProperties: false
+      required: [client_event_id, device_id, recorded_at, lat, lon, accuracy_m]
+      properties:
+        client_event_id: {type: string, format: uuid}
+        device_id:
+          type: string
+          format: uuid
+          description: Active registered device bound to the authenticated session; request identity alone is insufficient.
+        recorded_at:
+          type: string
+          format: date-time
+          description: Device sample time; accepted from 24 hours old through 2 minutes ahead of server receipt.
+        lat: {type: number, minimum: -90, maximum: 90}
+        lon: {type: number, minimum: -180, maximum: 180}
+        accuracy_m: {type: number, exclusiveMinimum: 0, maximum: 10000}
+        battery_pct: {type: [integer, 'null'], minimum: 0, maximum: 100}
+        is_charging: {type: [boolean, 'null']}
+        speed_mps:
+          type:
+          - number
+          - 'null'
+          minimum: 0
+          maximum: 120
+          description: >
+            Trusted Android measured speed; include together with speed_accuracy_mps only when the platform reports
+            speed and speed accuracy. Both fields must be present or null together.
+        speed_accuracy_mps:
+          type:
+          - number
+          - 'null'
+          minimum: 0
+          maximum: 50
+          description: >
+            Speed estimate accuracy in m/s. Server motion derivation trusts values only at or below 5 m/s;
+            include together with speed_mps.
+    IngestReceipt:
+      type: object
+      required: [event_id, received_at]
+      properties:
+        event_id: {type: string, format: uuid}
+        received_at: {type: string, format: date-time}
+    HistoryPreferences:
+      type: object
+      additionalProperties: false
+      required: [enabled, retention_days, max_retention_days]
+      properties:
+        enabled:
+          type: boolean
+          description: False by default; true only after owner consent.
+        retention_days:
+          type: integer
+          minimum: 1
+          maximum: 90
+        max_retention_days:
+          type: integer
+          minimum: 1
+          maximum: 90
+          description: Configured server retention cap.
+    HistoryPreferenceUpdate:
+      type: object
+      additionalProperties: false
+      required: [enabled, retention_days]
+      properties:
+        enabled: {type: boolean}
+        retention_days:
+          type: integer
+          minimum: 1
+          maximum: 90
+          description: Must not exceed max_retention_days returned by the server.
+    HistoryTripPage:
+      type: object
+      additionalProperties: false
+      required: [items, history_enabled]
+      properties:
+        items:
+          type: array
+          maxItems: 50
+          items: {$ref: '#/components/schemas/HistoryTrip'}
+        next_cursor:
+          type: string
+          maxLength: 256
+          description: Present only when another page is available.
+        history_enabled: {type: boolean}
+    HistoryTrip:
+      type: object
+      additionalProperties: false
+      required: [id, start_at, end_at, estimated_distance_m, sample_count, gap_count]
+      properties:
+        id: {type: string, format: uuid}
+        start_at: {type: string, format: date-time}
+        end_at: {type: string, format: date-time}
+        estimated_distance_m: {type: number, minimum: 0}
+        sample_count: {type: integer, minimum: 2}
+        gap_count: {type: integer, minimum: 0}
+    HistoryRoutePage:
+      type: object
+      additionalProperties: false
+      required: [trip_id, points]
+      properties:
+        trip_id: {type: string, format: uuid}
+        points:
+          type: array
+          maxItems: 500
+          items: {$ref: '#/components/schemas/HistoryRoutePoint'}
+        next_cursor:
+          type: string
+          maxLength: 256
+          description: Present only when another page is available.
+    HistoryRoutePoint:
+      type: object
+      additionalProperties: false
+      required: [recorded_at, lat, lon, accuracy_m, gap_before]
+      properties:
+        recorded_at: {type: string, format: date-time}
+        lat: {type: number, minimum: -90, maximum: 90}
+        lon: {type: number, minimum: -180, maximum: 180}
+        accuracy_m: {type: number, exclusiveMinimum: 0, maximum: 10000}
+        gap_before:
+          type: boolean
+          description: True when the preceding sample is more than 2 minutes earlier; clients must break the rendered route instead of interpolating.
+    VisibleLocation:
+      type: object
+      required: [owner_id, lat, lon, accuracy_m, recorded_at, freshness, motion_state, last_reported_at]
+      properties:
+        owner_id: {type: string, format: uuid}
+        lat: {type: number, minimum: -90, maximum: 90}
+        lon: {type: number, minimum: -180, maximum: 180}
+        accuracy_m: {type: number, exclusiveMinimum: 0}
+        recorded_at: {type: string, format: date-time}
+        freshness: {type: string, enum: [fresh, delayed, offline]}
+        battery_pct: {type: [integer, 'null'], minimum: 0, maximum: 100}
+        is_charging:
+          type: [boolean, 'null']
+          description: >
+            Exposed only when the viewer has can_view_battery and the owner's device has battery_shared enabled.
+        motion_state:
+          type: string
+          enum:
+          - moving
+          - stationary
+          - unknown
+          description: Independent from freshness; stale readings are downgraded to unknown.
+        last_reported_at:
+          type: string
+          format: date-time
+          description: Server accepted last location update time (received_at), used for last report UI.
+        speed_kph:
+          type:
+          - number
+          - 'null'
+          minimum: 0
+          maximum: 432
+          description: Reliable computed speed; null if unknown/stale. Shown as moving only when fresh.
+        current_place:
+          anyOf:
+          - $ref: '#/components/schemas/PlaceSummary'
+          - type: 'null'
+          description: >
+            M5 reveals it only for self or a viewer explicitly granted can_view_latest and can_view_place,
+            and only when location is fresh and Place membership is reliable. Stale, unauthorized or unresolved
+            values are null or omitted. No raw center/radius.
+      description: Latest position shared only with permitted viewer. motion/speed same latest grant; Place
+        requires independent can_view_place grant.
+    AdminOverview:
+      type: object
+      required: [active_devices, ws_connections, location_ingest_5m, generated_at]
+      properties:
+        active_devices: {type: integer, minimum: 0}
+        ws_connections: {type: integer, minimum: 0}
+        location_ingest_5m: {type: integer, minimum: 0}
+        generated_at: {type: string, format: date-time}
+    AdminUserSummary:
+      type: object
+      additionalProperties: false
+      required: [id, display_name, status, can_invite_users, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        display_name: {type: string, minLength: 1, maxLength: 64}
+        status: {type: string, enum: [active, suspended]}
+        can_invite_users: {type: boolean}
+        created_at: {type: string, format: date-time}
+    AdminDeviceSummary:
+      type: object
+      additionalProperties: false
+      required: [device_ref, platform, app_version, status, last_seen_at, battery_pct]
+      properties:
+        device_ref:
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+          description: Stable pseudonymous SHA-256 digest; not a credential and not the raw device UUID.
+        platform: {type: string, enum: [android]}
+        app_version: {type: [string, 'null'], maxLength: 80}
+        status: {type: string, enum: [active, revoked]}
+        last_seen_at: {type: [string, 'null'], format: date-time}
+        battery_pct:
+          type: [integer, 'null']
+          minimum: 0
+          maximum: 100
+          description: Null unless the device opted into battery sharing.
+      description: No user identity/name, raw device ID, coordinates, speed, Place or online-presence claim.
+    AuditEvent:
+      type: object
+      additionalProperties: false
+      required: [id, actor_id, action, target_type, target_id, result, request_id, occurred_at]
+      properties:
+        id:
+          type: string
+          pattern: '^[1-9][0-9]*$'
+          description: Decimal PostgreSQL bigserial ID, serialized as a string to avoid JS precision loss.
+        actor_id: {type: string, format: uuid}
+        action:
+          type: string
+          enum:
+          - admin.user.role_changed
+          - admin.owner.transferred
+          - admin.user.suspended
+          - admin.user.reactivated
+          - admin.user.invitation_permission_changed
+          - admin.registration_policy.changed
+          - auth.recovery_codes.regenerated
+          - auth.password_recovered
+          - admin.user.password_reset_issued
+          - admin.user.password_reset_revoked
+          - auth.mfa_reset
+          - auth.device_link.approved
+        target_type:
+          type: string
+          enum: [user, server_settings]
+          description: server_settings targets use the Instance ID as target_id.
+        target_id: {type: string, format: uuid}
+        result: {type: string, enum: [success, denied, failed]}
+        request_id: {type: string, minLength: 1, maxLength: 128}
+        occurred_at: {type: string, format: date-time}
+      description: No free-text reason, arbitrary metadata, credentials, coordinates, speed or Place data.
+    RegistrationPolicy:
+      type: object
+      additionalProperties: false
+      required: [registration_mode, invitation_creators]
+      properties:
+        registration_mode: {type: string, enum: [invite_only, open, disabled]}
+        invitation_creators:
+          type: string
+          enum: [allowlist, all_users]
+          description: >-
+            Who besides Owner/Admin may create invitations in invite_only mode: allowlist (Users granted
+            can_invite_users) or all_users (every active User).
+    AdminSettings:
+      type: object
+      additionalProperties: false
+      required:
+      - registration_mode
+      - registration_invite_code_configured
+      - history_retention_max_days
+      - history_retention_enabled
+      - map_style_url
+      - push_provider_configured
+      - requires_redeploy
+      properties:
+        registration_mode: {type: string, enum: [invite_only, open, disabled]}
+        registration_invite_code_configured: {type: boolean, readOnly: true}
+        history_retention_max_days: {type: integer, minimum: 1, maximum: 90}
+        history_retention_enabled: {type: boolean, readOnly: true}
+        map_style_url: {type: [string, 'null'], format: uri}
+        push_provider_configured: {type: boolean, readOnly: true}
+        requires_redeploy: {type: boolean, enum: [true], readOnly: true}
+    AdminSettingsPatch:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        registration_mode: {type: string, enum: [invite_only, open, disabled]}
+        history_retention_max_days: {type: integer, minimum: 1, maximum: 90}
+        map_style_url: {type: string, format: uri}
+    BackupStatus:
+      type: object
+      additionalProperties: false
+      required: [status, last_success_at, expires_at]
+      properties:
+        status: {type: string, enum: [ok, warning, failed, not_configured]}
+        last_success_at: {type: [string, 'null'], format: date-time}
+        expires_at: {type: [string, 'null'], format: date-time}
+    PushHealth:
+      type: object
+      additionalProperties: false
+      required: [provider, queue_depth, failed_5m, generated_at]
+      properties:
+        provider: {type: string, enum: [unifiedpush, not_configured]}
+        queue_depth: {type: integer, minimum: 0}
+        failed_5m: {type: integer, minimum: 0}
+        generated_at: {type: string, format: date-time}
+    AdminLogsPage:
+      type: object
+      additionalProperties: false
+      required: [status, items, next_cursor]
+      properties:
+        status: {type: string, enum: [configured, not_configured]}
+        items:
+          type: array
+          maxItems: 100
+          items: {$ref: '#/components/schemas/AdminLogEntry'}
+        next_cursor:
+          type: [string, 'null']
+          pattern: '^[1-9][0-9]*$'
+    AdminLogEntry:
+      type: object
+      additionalProperties: false
+      required: [id, event_code, level, occurred_at]
+      properties:
+        id: {type: string, pattern: '^[1-9][0-9]*$'}
+        event_code:
+          type: string
+          enum:
+            - server.started
+            - server.startup.failed
+            - server.stopped_unexpectedly
+            - server.shutdown.failed
+            - auth.session_cleanup.failed
+            - realtime.outbox.failed
+            - realtime.cleanup.failed
+            - http.request.completed
+        level: {type: string, enum: [debug, info, warn, error]}
+        occurred_at: {type: string, format: date-time}
+        duration_ms: {type: integer, minimum: 0, maximum: 600000}
+    ServerDiscovery:
+      type: object
+      additionalProperties: false
+      required:
+      - instance_id
+      - product
+      - server_version
+      - build_channel
+      - api_versions
+      - api_base_path
+      - auth_modes
+      properties:
+        instance_id:
+          type: string
+          format: uuid
+        product:
+          type: string
+          const: orbit
+        server_version:
+          type: string
+          description: >-
+            Display version: `<latest release>-release`, `<latest release>-nightly-<short sha>` or
+            `<latest release>-debug` (ADR 0028). Informational; clients compare build_channel/build_commit.
+          examples:
+          - 0.4.0-release
+        build_channel:
+          type: string
+          enum:
+          - release
+          - nightly
+          - debug
+          description: >-
+            Build channel of this server. Release and nightly clients connect only when build_channel and
+            build_commit equal their own (ADR 0028). A compatibility gate, not an authorization control.
+        build_commit:
+          type: string
+          pattern: '^[0-9a-f]{40}$'
+          description: Full commit SHA the server was built from. Present for release and nightly builds only.
+        api_versions:
+          type: array
+          minItems: 1
+          items:
+            type: integer
+            minimum: 1
+        api_base_path:
+          type: string
+          const: /api/v1
+        auth_modes:
+          type: array
+          items:
+            type: string
+            enum:
+            - password
+        map_style_url:
+          type: string
+          format: uri
+          maxLength: 2048
+          pattern: '^https://[^/@?#]+(?:/[^?#]*)?$'
+          description: >-
+            Optional operator-configured HTTPS MapLibre style URI. Must be credential-free and query-free;
+            clients use no map if absent. Operator is responsible for self-hosting the style and all referenced resources.
+        registration_mode:
+          type: string
+          enum: [invite_only, open, disabled]
+          description: >-
+            Current registration mode as a UI hint for which entry points to show (ADR 0023/0024). Read per request,
+            so Console policy changes apply without restart; omitted when unavailable. POST /auth/register enforces the
+            stored mode on every request and clients must not treat this value as authorization.
+    Role:
+      type: string
+      enum:
+      - owner
+      - admin
+      - user
+      description: Role exists only within this Orbit Server instance.
+    Capability:
+      type: string
+      enum:
+      - console.login
+      - app.admin.step_up
+      - admin.overview.read
+      - admin.services.read
+      - admin.users.status
+      - admin.devices.read
+      - admin.audit.read
+      - admin.settings.read
+      - admin.settings.write
+      - admin.settings.write.limited
+      - admin.backups.read
+      - admin.backups.operate
+      - admin.notifications.read
+      - admin.logs.read
+      - admin.roles.manage
+      - admin.invitations.manage
+      - admin.users.password_reset
+      description: Server-calculated UI hint only; grants no private location or Place access and never replaces request authorization.
+    AdminStepUpRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - password
+      - mfa_code
+      properties:
+        password:
+          type: string
+          minLength: 1
+        mfa_code:
+          type: string
+          minLength: 6
+          maxLength: 8
+    AdminStepUpToken:
+      type: object
+      additionalProperties: false
+      required:
+      - elevation_token
+      - expires_at
+      - token_type
+      properties:
+        elevation_token:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+        token_type:
+          type: string
+          const: Bearer
+    AdminAccessInfo:
+      type: object
+      required:
+      - instance_id
+      - role
+      - capabilities
+      properties:
+        instance_id:
+          type: string
+          format: uuid
+        role:
+          $ref: '#/components/schemas/Role'
+        capabilities:
+          type: array
+          items:
+            $ref: '#/components/schemas/Capability'
+    AdminRoleUpdate:
+      type: object
+      additionalProperties: false
+      required:
+      - role
+      - reason
+      properties:
+        role:
+          type: string
+          enum:
+          - admin
+          - user
+        reason:
+          type: string
+          minLength: 5
+          maxLength: 250
+    OwnerTransferRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - target_user_id
+      - target_password
+      - target_mfa_code
+      - confirmation
+      - reason
+      properties:
+        target_user_id:
+          type: string
+          format: uuid
+        target_password:
+          type: string
+          minLength: 1
+          maxLength: 128
+          writeOnly: true
+        target_mfa_code:
+          type: string
+          minLength: 6
+          maxLength: 6
+          pattern: '^[0-9]{6}$'
+          writeOnly: true
+        confirmation:
+          type: string
+          const: TRANSFER_OWNER
+        reason:
+          type: string
+          minLength: 5
+          maxLength: 250
+    PlaceSummary:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - name
+      - icon_key
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        icon_key:
+          type: string
+          enum:
+          - home
+          - work
+          - school
+          - custom
+    Place:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - name
+      - icon_key
+      - lat
+      - lon
+      - radius_m
+      - priority
+      - enabled
+      - created_at
+      - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        name: *id002
+        icon_key: *id003
+        lat: *id004
+        lon: *id005
+        radius_m: *id006
+        priority: *id008
+        enabled: *id009
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    PlaceInput:
+      type: object
+      additionalProperties: false
+      required:
+      - name
+      - icon_key
+      - lat
+      - lon
+      - radius_m
+      properties: *id007
+    GeofenceOptionsPage:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/GeofenceOption'}
+    GeofenceOption:
+      type: object
+      additionalProperties: false
+      required: [place_id]
+      properties:
+        place_id: {type: string, format: uuid}
+    GeofenceSubscriptionsPage:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/GeofenceSubscription'}
+    GeofenceSubscription:
+      type: object
+      additionalProperties: false
+      required: [place_id, alias, enabled, updated_at]
+      properties:
+        place_id: {type: string, format: uuid}
+        alias: {type: string, minLength: 1, maxLength: 80}
+        enabled: {type: boolean}
+        updated_at: {type: string, format: date-time}
+    GeofenceSubscriptionInput:
+      type: object
+      additionalProperties: false
+      required: [alias]
+      properties:
+        alias: {type: string, minLength: 1, maxLength: 80}
+        enabled: {type: boolean, default: false}
+    NotificationPage:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 50
+          items: {$ref: '#/components/schemas/NotificationItem'}
+    NotificationItem:
+      type: object
+      additionalProperties: false
+      required: [id, kind, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        kind:
+          type: string
+          enum: [geofence_entered, geofence_exited, sos, quick_message, password_reset, viewer_password_reset, viewer_password_reset_paused]
+          description: >-
+            password_reset goes to the account whose password was reset. viewer_password_reset(_paused)
+            goes to each user sharing with that account; _paused means an administrator-assisted reset
+            paused the grant (resume with POST /sharing/grants/{viewer_id}/resume).
+        place_alias:
+          type: string
+          minLength: 1
+          maxLength: 80
+          description: Viewer-configured alias only; never the owner's Place name.
+        message_key:
+          type: string
+          enum: [need_help, please_call, on_my_way, are_you_ok]
+        subject_user_id:
+          type: string
+          format: uuid
+          description: Only for viewer_password_reset(_paused) - the friend who reset their password (the grant's viewer).
+        created_at: {type: string, format: date-time}
+        read_at: {type: string, format: date-time}
+    SOSInput:
+      type: object
+      additionalProperties: false
+      required: [recipient_ids, message_key, confirmed]
+      properties:
+        recipient_ids:
+          type: array
+          minItems: 1
+          maxItems: 10
+          uniqueItems: true
+          items: {type: string, format: uuid}
+        message_key:
+          type: string
+          enum: [need_help, please_call]
+        confirmed: {type: boolean, const: true}
+    SOSRecipient:
+      type: object
+      additionalProperties: false
+      required: [user_id, status]
+      properties:
+        user_id: {type: string, format: uuid}
+        status:
+          type: string
+          enum: [server_received, provider_accepted, recipient_viewed]
+    SOSReceipt:
+      type: object
+      additionalProperties: false
+      required: [id, status, recipients]
+      properties:
+        id: {type: string, format: uuid}
+        status: {type: string, enum: [server_received]}
+        recipients:
+          type: array
+          maxItems: 10
+          items: {$ref: '#/components/schemas/SOSRecipient'}
+    QuickMessageInput:
+      type: object
+      additionalProperties: false
+      required: [message_key, confirmed]
+      properties:
+        message_key:
+          type: string
+          enum: [need_help, please_call, on_my_way, are_you_ok]
+        confirmed: {type: boolean, const: true}

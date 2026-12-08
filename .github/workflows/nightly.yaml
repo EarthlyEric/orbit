@@ -1,0 +1,186 @@
+name: Orbit Nightly
+# Nightly signed APK + container images on GitHub Packages (ghcr.io). See ADR 0027.
+# Every artifact is stamped <latest release>-nightly-<short sha>; release/nightly clients only
+# connect to a server built from the identical commit (ADR 0028).
+on:
+  schedule:
+    # 18:00 UTC = 02:00 Asia/Taipei; off the top of the hour to avoid scheduler congestion.
+    - cron: "00 18 * * *"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Build even if main has not changed since the last nightly
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.check.outputs.changed }}
+      date: ${{ steps.meta.outputs.date }}
+      short_sha: ${{ steps.identity.outputs.short_sha }}
+      base_version: ${{ steps.identity.outputs.base_version }}
+      version: ${{ steps.identity.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: check
+        env:
+          FORCE: ${{ github.event_name == 'workflow_dispatch' && inputs.force }}
+        run: |
+          last="$(git ls-remote --tags origin refs/tags/nightly | cut -f1)"
+          if [ "$FORCE" = "true" ] || [ "$last" != "$GITHUB_SHA" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "No new commits since the last nightly ($last); skipping."
+          fi
+      - id: meta
+        run: echo "date=$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
+      - id: identity
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash scripts/ci-build-identity.sh nightly
+
+  android:
+    needs: prepare
+    if: needs.prepare.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    env:
+      MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_ANDROID_API_KEY }}
+      ORBIT_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ORBIT_ANDROID_KEYSTORE_PASSWORD }}
+      ORBIT_ANDROID_KEY_ALIAS: ${{ secrets.ORBIT_ANDROID_KEY_ALIAS }}
+      ORBIT_ANDROID_KEY_PASSWORD: ${{ secrets.ORBIT_ANDROID_KEY_PASSWORD }}
+      ORBIT_BUILD_CHANNEL: nightly
+      ORBIT_BASE_VERSION: ${{ needs.prepare.outputs.base_version }}
+      ORBIT_BUILD_COMMIT: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Require release secrets
+        env:
+          KEYSTORE_B64: ${{ secrets.ORBIT_ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          missing=""
+          for name in KEYSTORE_B64 ORBIT_ANDROID_KEYSTORE_PASSWORD ORBIT_ANDROID_KEY_ALIAS ORBIT_ANDROID_KEY_PASSWORD MAPS_API_KEY; do
+            [ -n "${!name}" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Missing nightly secrets:$missing"
+            exit 1
+          fi
+      - name: Decode keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.ORBIT_ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          keystore="$RUNNER_TEMP/orbit-release.jks"
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$keystore"
+          echo "ORBIT_ANDROID_KEYSTORE_FILE=$keystore" >> "$GITHUB_ENV"
+          # Minutes since epoch: monotonic, fits Android's versionCode limit until ~5900.
+          echo "ORBIT_VERSION_CODE=$(( $(date -u +%s) / 60 ))" >> "$GITHUB_ENV"
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: "21"}
+      - uses: android-actions/setup-android@v3
+      - run: sdkmanager "platforms;android-37.0" "build-tools;37.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+      - run: chmod +x android/gradlew && android/gradlew -p android testDebugUnitTest assembleRelease
+      - name: Verify signature and rename
+        run: |
+          apk="android/app/build/outputs/apk/release/app-release.apk"
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs "$apk"
+          mkdir -p dist
+          out="dist/orbit-${{ needs.prepare.outputs.version }}.apk"
+          cp "$apk" "$out"
+          (cd dist && sha256sum ./*.apk > SHA256SUMS)
+      - name: Remove keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/orbit-release.jks"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: orbit-android-nightly
+          path: dist/
+          retention-days: 14
+
+  images:
+    needs: prepare
+    if: needs.prepare.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: orbit-api
+            dockerfile: backend/Dockerfile
+          - name: orbit-console
+            dockerfile: console/Dockerfile
+          - name: orbit-backup-job
+            dockerfile: infrastructure/backup/Dockerfile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/${{ matrix.name }}
+          tags: |
+            type=raw,value=nightly
+            type=raw,value=nightly-${{ needs.prepare.outputs.date }}
+            type=sha,prefix=sha-
+          labels: |
+            org.opencontainers.image.title=${{ matrix.name }}
+            org.opencontainers.image.version=${{ needs.prepare.outputs.version }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            ORBIT_BUILD_CHANNEL=nightly
+            ORBIT_BASE_VERSION=${{ needs.prepare.outputs.base_version }}
+            ORBIT_BUILD_COMMIT=${{ github.sha }}
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+
+  release:
+    # Rolling "nightly" pre-release so the signed APK is downloadable without a GitHub login.
+    needs: [prepare, android, images]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: orbit-android-nightly
+          path: dist
+      - env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          owner="${OWNER,,}"
+          gh release delete nightly --cleanup-tag --yes || true
+          gh release create nightly dist/* \
+            --target "$GITHUB_SHA" --prerelease \
+            --title "Orbit ${{ needs.prepare.outputs.version }} (${{ needs.prepare.outputs.date }})" \
+            --notes "Automated nightly build ${{ needs.prepare.outputs.version }} of ${GITHUB_SHA}. Not a stable release.
+          The nightly app, Console and Server only connect to each other when built from this same commit.
+
+          Images (linux/amd64, linux/arm64):
+          - ghcr.io/${owner}/orbit-api:nightly
+          - ghcr.io/${owner}/orbit-console:nightly
+          - ghcr.io/${owner}/orbit-backup-job:nightly"

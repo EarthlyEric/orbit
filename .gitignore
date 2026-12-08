@@ -1,0 +1,22 @@
+.env
+.env.*
+!.env.example
+node_modules/
+dist/
+coverage/
+*.log
+*.exe
+android/.gradle/
+android/local.properties
+**/build/
+*.jks
+*.keystore
+.idea/
+.DS_Store
+.orbit-smoke-instance
+
+# Local scratch, screenshots and third-party agent skills; not versioned
+scripts/.tmp-*
+artifacts/
+.agents/
+skills-lock.json

@@ -1,0 +1,132 @@
+{
+  "generatedFrom": "design/mocha.tokens.json",
+  "tokenVersion": "0.3.0",
+  "entries": [
+    {
+      "index": 0,
+      "featureType": "all",
+      "elementType": "geometry",
+      "token": "{palette.base}",
+      "resolved": "#1e1e2e"
+    },
+    {
+      "index": 1,
+      "featureType": "all",
+      "elementType": "labels.text.fill",
+      "token": "{palette.text}",
+      "resolved": "#cdd6f4"
+    },
+    {
+      "index": 2,
+      "featureType": "all",
+      "elementType": "labels.text.stroke",
+      "token": "{palette.crust}",
+      "resolved": "#11111b"
+    },
+    {
+      "index": 3,
+      "featureType": "administrative",
+      "elementType": "geometry.stroke",
+      "token": "{palette.surface1}",
+      "resolved": "#45475a"
+    },
+    {
+      "index": 4,
+      "featureType": "administrative.land_parcel",
+      "elementType": "labels.text.fill",
+      "token": "{palette.subtext0}",
+      "resolved": "#a6adc8"
+    },
+    {
+      "index": 5,
+      "featureType": "poi",
+      "elementType": "geometry",
+      "token": "{palette.surface0}",
+      "resolved": "#313244"
+    },
+    {
+      "index": 6,
+      "featureType": "poi",
+      "elementType": "labels.text.fill",
+      "token": "{palette.subtext0}",
+      "resolved": "#a6adc8"
+    },
+    {
+      "index": 7,
+      "featureType": "poi.park",
+      "elementType": "geometry",
+      "token": "{palette.mantle}",
+      "resolved": "#181825"
+    },
+    {
+      "index": 8,
+      "featureType": "road",
+      "elementType": "geometry",
+      "token": "{palette.surface0}",
+      "resolved": "#313244"
+    },
+    {
+      "index": 9,
+      "featureType": "road",
+      "elementType": "geometry.stroke",
+      "token": "{palette.crust}",
+      "resolved": "#11111b"
+    },
+    {
+      "index": 10,
+      "featureType": "road",
+      "elementType": "labels.text.fill",
+      "token": "{palette.text}",
+      "resolved": "#cdd6f4"
+    },
+    {
+      "index": 11,
+      "featureType": "road.arterial",
+      "elementType": "geometry",
+      "token": "{palette.surface1}",
+      "resolved": "#45475a"
+    },
+    {
+      "index": 12,
+      "featureType": "road.highway",
+      "elementType": "geometry",
+      "token": "{palette.surface2}",
+      "resolved": "#585b70"
+    },
+    {
+      "index": 13,
+      "featureType": "road.highway",
+      "elementType": "geometry.stroke",
+      "token": "{palette.crust}",
+      "resolved": "#11111b"
+    },
+    {
+      "index": 14,
+      "featureType": "transit",
+      "elementType": "geometry",
+      "token": "{palette.surface1}",
+      "resolved": "#45475a"
+    },
+    {
+      "index": 15,
+      "featureType": "transit.station",
+      "elementType": "labels.text.fill",
+      "token": "{palette.subtext0}",
+      "resolved": "#a6adc8"
+    },
+    {
+      "index": 16,
+      "featureType": "water",
+      "elementType": "geometry",
+      "token": "{palette.mantle}",
+      "resolved": "#181825"
+    },
+    {
+      "index": 17,
+      "featureType": "water",
+      "elementType": "labels.text.fill",
+      "token": "{palette.text}",
+      "resolved": "#cdd6f4"
+    }
+  ]
+}

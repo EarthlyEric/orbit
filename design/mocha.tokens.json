@@ -1,0 +1,343 @@
+{
+  "$schema": "./mocha.tokens.schema.json",
+  "format": "custom-md3-token-map-v2",
+  "name": "orbit-md3-catppuccin-mocha",
+  "version": "0.3.0",
+  "description": "Single source of truth for Android Compose and React TypeScript Admin Console. Fixed Catppuccin Mocha dark theme.",
+  "palette": {
+    "rosewater": "#f5e0dc",
+    "flamingo": "#f2cdcd",
+    "pink": "#f5c2e7",
+    "mauve": "#cba6f7",
+    "red": "#f38ba8",
+    "maroon": "#eba0ac",
+    "peach": "#fab387",
+    "yellow": "#f9e2af",
+    "green": "#a6e3a1",
+    "teal": "#94e2d5",
+    "sky": "#89dceb",
+    "sapphire": "#74c7ec",
+    "blue": "#89b4fa",
+    "lavender": "#b4befe",
+    "text": "#cdd6f4",
+    "subtext1": "#bac2de",
+    "subtext0": "#a6adc8",
+    "overlay2": "#9399b2",
+    "overlay1": "#7f849c",
+    "overlay0": "#6c7086",
+    "surface2": "#585b70",
+    "surface1": "#45475a",
+    "surface0": "#313244",
+    "base": "#1e1e2e",
+    "mantle": "#181825",
+    "crust": "#11111b"
+  },
+  "colorProcessing": {
+    "space": "srgb",
+    "rounding": "nearest",
+    "precomposeWhenOverIsPresent": true
+  },
+  "semantic": {
+    "primary": "{palette.mauve}",
+    "onPrimary": "{palette.base}",
+    "primaryContainer": "{palette.surface1}",
+    "onPrimaryContainer": "{palette.text}",
+    "inversePrimary": "{palette.mauve}",
+    "secondary": "{palette.blue}",
+    "onSecondary": "{palette.base}",
+    "secondaryContainer": {
+      "base": "{palette.blue}",
+      "alpha": 0.16,
+      "over": "{semantic.surface}"
+    },
+    "onSecondaryContainer": "{palette.text}",
+    "tertiary": "{palette.teal}",
+    "onTertiary": "{palette.base}",
+    "tertiaryContainer": {
+      "base": "{palette.teal}",
+      "alpha": 0.16,
+      "over": "{semantic.surface}"
+    },
+    "onTertiaryContainer": "{palette.text}",
+    "background": "{palette.base}",
+    "onBackground": "{palette.text}",
+    "surface": "{palette.base}",
+    "onSurface": "{palette.text}",
+    "surfaceVariant": "{palette.surface0}",
+    "surfaceTint": "{palette.mauve}",
+    "inverseSurface": "{palette.text}",
+    "inverseOnSurface": "{palette.base}",
+    "surfaceBright": "{palette.surface2}",
+    "surfaceDim": "{palette.crust}",
+    "surfaceContainerLowest": "{palette.crust}",
+    "surfaceContainerLow": "{palette.mantle}",
+    "surfaceContainer": "{palette.surface0}",
+    "surfaceContainerHigh": "{palette.surface1}",
+    "surfaceContainerHighest": "{palette.surface2}",
+    "onSurfaceVariant": "{palette.subtext0}",
+    "outline": "{palette.surface2}",
+    "outlineVariant": "{palette.surface1}",
+    "scrim": {
+      "base": "{palette.crust}",
+      "alpha": 0.72
+    },
+    "error": "{palette.red}",
+    "onError": "{palette.base}",
+    "errorContainer": {
+      "base": "{palette.red}",
+      "alpha": 0.16,
+      "over": "{semantic.surface}"
+    },
+    "onErrorContainer": "{palette.text}",
+    "primaryFixed": "{palette.mauve}",
+    "primaryFixedDim": "{palette.mauve}",
+    "onPrimaryFixed": "{palette.base}",
+    "onPrimaryFixedVariant": "{palette.base}",
+    "secondaryFixed": "{palette.blue}",
+    "secondaryFixedDim": "{palette.blue}",
+    "onSecondaryFixed": "{palette.base}",
+    "onSecondaryFixedVariant": "{palette.base}",
+    "tertiaryFixed": "{palette.teal}",
+    "tertiaryFixedDim": "{palette.teal}",
+    "onTertiaryFixed": "{palette.base}",
+    "onTertiaryFixedVariant": "{palette.base}",
+    "success": "{palette.green}",
+    "onSuccess": "{palette.base}",
+    "successContainer": {
+      "base": "{palette.green}",
+      "alpha": 0.16,
+      "over": "{semantic.surface}"
+    },
+    "onSuccessContainer": "{palette.text}",
+    "warning": "{palette.yellow}",
+    "onWarning": "{palette.base}",
+    "warningContainer": {
+      "base": "{palette.yellow}",
+      "alpha": 0.16,
+      "over": "{semantic.surface}"
+    },
+    "onWarningContainer": "{palette.text}",
+    "info": "{palette.teal}",
+    "onInfo": "{palette.base}",
+    "infoContainer": {
+      "base": "{palette.teal}",
+      "alpha": 0.16,
+      "over": "{semantic.surface}"
+    },
+    "onInfoContainer": "{palette.text}"
+  },
+  "shape": {
+    "small": 8,
+    "medium": 12,
+    "large": 16,
+    "extraLarge": 24,
+    "pill": 9999
+  },
+  "spacing": {
+    "unit": 4,
+    "xs": 4,
+    "sm": 8,
+    "md": 12,
+    "lg": 16,
+    "xl": 24,
+    "xxl": 32
+  },
+  "typography": {
+    "fontFamily": "Noto Sans TC",
+    "fallback": "system-ui, sans-serif",
+    "bodyLineHeight": 1.5,
+    "typeScale": {
+      "headlineLarge": {
+        "fontSize": 32,
+        "lineHeight": 40
+      },
+      "headlineSmall": {
+        "fontSize": 24,
+        "lineHeight": 32
+      },
+      "titleLarge": {
+        "fontSize": 22,
+        "lineHeight": 28
+      },
+      "titleMedium": {
+        "fontSize": 16,
+        "lineHeight": 24
+      },
+      "bodyLarge": {
+        "fontSize": 16,
+        "lineHeight": 24
+      },
+      "bodyMedium": {
+        "fontSize": 14,
+        "lineHeight": 20
+      },
+      "labelLarge": {
+        "fontSize": 14,
+        "lineHeight": 20
+      },
+      "labelSmall": {
+        "fontSize": 11,
+        "lineHeight": 16
+      }
+    }
+  },
+  "stateLayer": {
+    "hover": {
+      "base": "{palette.crust}",
+      "alpha": 0.08
+    },
+    "focus": {
+      "base": "{palette.crust}",
+      "alpha": 0.1
+    },
+    "pressed": {
+      "base": "{palette.crust}",
+      "alpha": 0.1
+    },
+    "dragged": {
+      "base": "{palette.crust}",
+      "alpha": 0.16
+    }
+  },
+  "motion": {
+    "respectReducedMotion": true,
+    "durationShortMs": 100,
+    "durationMediumMs": 200,
+    "durationLongMs": 300,
+    "durationReducedMs": 1
+  },
+  "interaction": {
+    "sosHoldDuration": {
+      "value": 1800,
+      "unit": "ms",
+      "platforms": [
+        "android"
+      ]
+    },
+    "sosCancelSlop": "{spacing.xl}",
+    "sosHaptics": {
+      "start": "none",
+      "complete": "confirm",
+      "cancel": "none"
+    },
+    "notificationBadgeMax": 9
+  },
+  "accessibility": {
+    "androidMinTouchTargetDp": 48,
+    "webPreferredTouchTargetPx": 44
+  },
+  "iconography": {
+    "family": "Material Symbols Rounded",
+    "defaultSize": 24
+  },
+  "mapOverlays": {
+    "motionStateColors": {
+      "moving": "{palette.blue}",
+      "stationary": "{palette.teal}",
+      "unknown": "{palette.subtext0}"
+    },
+    "freshnessColors": {
+      "fresh": "{palette.green}",
+      "delayed": "{palette.yellow}",
+      "offline": "{palette.overlay0}"
+    },
+    "placeIconKeys": {
+      "home": "home",
+      "work": "business_center",
+      "school": "school",
+      "custom": "place"
+    },
+    "placeIconPosition": "above_status_chip_above_avatar",
+    "chipRadius": "{shape.pill}",
+    "hideCurrentPlaceWhenNotFresh": true
+  },
+  "mapStyle": [
+    {
+      "elementType": "geometry",
+      "color": "{palette.base}"
+    },
+    {
+      "elementType": "labels.text.fill",
+      "color": "{palette.text}"
+    },
+    {
+      "elementType": "labels.text.stroke",
+      "color": "{palette.crust}"
+    },
+    {
+      "featureType": "administrative",
+      "elementType": "geometry.stroke",
+      "color": "{palette.surface1}"
+    },
+    {
+      "featureType": "administrative.land_parcel",
+      "elementType": "labels.text.fill",
+      "color": "{palette.subtext0}"
+    },
+    {
+      "featureType": "poi",
+      "elementType": "geometry",
+      "color": "{palette.surface0}"
+    },
+    {
+      "featureType": "poi",
+      "elementType": "labels.text.fill",
+      "color": "{palette.subtext0}"
+    },
+    {
+      "featureType": "poi.park",
+      "elementType": "geometry",
+      "color": "{palette.mantle}"
+    },
+    {
+      "featureType": "road",
+      "elementType": "geometry",
+      "color": "{palette.surface0}"
+    },
+    {
+      "featureType": "road",
+      "elementType": "geometry.stroke",
+      "color": "{palette.crust}"
+    },
+    {
+      "featureType": "road",
+      "elementType": "labels.text.fill",
+      "color": "{palette.text}"
+    },
+    {
+      "featureType": "road.arterial",
+      "elementType": "geometry",
+      "color": "{palette.surface1}"
+    },
+    {
+      "featureType": "road.highway",
+      "elementType": "geometry",
+      "color": "{palette.surface2}"
+    },
+    {
+      "featureType": "road.highway",
+      "elementType": "geometry.stroke",
+      "color": "{palette.crust}"
+    },
+    {
+      "featureType": "transit",
+      "elementType": "geometry",
+      "color": "{palette.surface1}"
+    },
+    {
+      "featureType": "transit.station",
+      "elementType": "labels.text.fill",
+      "color": "{palette.subtext0}"
+    },
+    {
+      "featureType": "water",
+      "elementType": "geometry",
+      "color": "{palette.mantle}"
+    },
+    {
+      "featureType": "water",
+      "elementType": "labels.text.fill",
+      "color": "{palette.text}"
+    }
+  ]
+}

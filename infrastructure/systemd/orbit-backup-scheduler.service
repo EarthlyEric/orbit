@@ -1,0 +1,26 @@
+[Unit]
+Description=Start Orbit's private Compose PostgreSQL backup scheduler
+After=network-online.target docker.service
+Requires=docker.service
+RequiresMountsFor=/mnt/orbit-backups
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+EnvironmentFile=/etc/orbit/backup.env
+Environment=DOCKER_CONFIG=/run/orbit-backup-scheduler/docker
+RuntimeDirectory=orbit-backup-scheduler
+RuntimeDirectoryMode=0700
+ExecStartPre=/usr/bin/mountpoint -q ${ORBIT_BACKUP_MOUNT_POINT}
+ExecStart=/usr/bin/env bash ${ORBIT_INSTALL_ROOT}/scripts/backup/compose-backup.sh up
+ExecStop=/usr/bin/env bash ${ORBIT_INSTALL_ROOT}/scripts/backup/compose-backup.sh down
+TimeoutStartSec=5min
+TimeoutStopSec=2min
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=true
+ReadWritePaths=/mnt/orbit-backups /tmp /run/orbit-backup-scheduler
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,360 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://orbit.invalid/schemas/mocha.tokens.schema.json",
+  "title": "Orbit MD3 token map",
+  "type": "object",
+  "required": [
+    "format",
+    "version",
+    "palette",
+    "semantic",
+    "shape",
+    "spacing",
+    "typography",
+    "stateLayer",
+    "motion",
+    "interaction",
+    "accessibility",
+    "iconography",
+    "mapOverlays",
+    "mapStyle"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "format": {
+      "const": "custom-md3-token-map-v2"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "version": {
+      "const": "0.3.0"
+    },
+    "description": {
+      "type": "string"
+    },
+    "colorProcessing": {
+      "type": "object",
+      "required": [
+        "space",
+        "rounding",
+        "precomposeWhenOverIsPresent"
+      ],
+      "properties": {
+        "space": {
+          "const": "srgb"
+        },
+        "rounding": {
+          "const": "nearest"
+        },
+        "precomposeWhenOverIsPresent": {
+          "const": true
+        }
+      },
+      "additionalProperties": false
+    },
+    "palette": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "$ref": "#/$defs/hexColor"
+      }
+    },
+    "semantic": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "$ref": "#/$defs/colorValue"
+      }
+    },
+    "shape": {
+      "$ref": "#/$defs/numberMap"
+    },
+    "spacing": {
+      "$ref": "#/$defs/numberMap"
+    },
+    "typography": {
+      "type": "object",
+      "required": [
+        "fontFamily",
+        "fallback",
+        "bodyLineHeight",
+        "typeScale"
+      ],
+      "properties": {
+        "fontFamily": {
+          "type": "string",
+          "minLength": 1
+        },
+        "fallback": {
+          "type": "string",
+          "minLength": 1
+        },
+        "bodyLineHeight": {
+          "type": "number",
+          "minimum": 1.5
+        },
+        "typeScale": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "fontSize",
+              "lineHeight"
+            ],
+            "properties": {
+              "fontSize": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "lineHeight": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "stateLayer": {
+      "type": "object",
+      "required": [
+        "hover",
+        "focus",
+        "pressed",
+        "dragged"
+      ],
+      "additionalProperties": {
+        "$ref": "#/$defs/runtimeColor"
+      }
+    },
+    "motion": {
+      "type": "object",
+      "required": [
+        "respectReducedMotion",
+        "durationShortMs",
+        "durationMediumMs",
+        "durationLongMs",
+        "durationReducedMs"
+      ],
+      "properties": {
+        "respectReducedMotion": {
+          "const": true
+        },
+        "durationShortMs": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "durationMediumMs": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "durationLongMs": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "durationReducedMs": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "interaction": {
+      "type": "object",
+      "required": [
+        "sosHoldDuration",
+        "sosCancelSlop",
+        "sosHaptics",
+        "notificationBadgeMax"
+      ],
+      "properties": {
+        "sosHoldDuration": {
+          "type": "object",
+          "required": [
+            "value",
+            "unit",
+            "platforms"
+          ],
+          "properties": {
+            "value": {
+              "type": "integer",
+              "minimum": 1000,
+              "maximum": 3000
+            },
+            "unit": {
+              "const": "ms"
+            },
+            "platforms": {
+              "const": [
+                "android"
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "sosCancelSlop": {
+          "$ref": "#/$defs/reference"
+        },
+        "sosHaptics": {
+          "type": "object",
+          "required": [
+            "start",
+            "complete",
+            "cancel"
+          ],
+          "additionalProperties": {
+            "enum": [
+              "none",
+              "confirm"
+            ]
+          }
+        },
+        "notificationBadgeMax": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "accessibility": {
+      "type": "object",
+      "required": [
+        "androidMinTouchTargetDp",
+        "webPreferredTouchTargetPx"
+      ],
+      "properties": {
+        "androidMinTouchTargetDp": {
+          "type": "number",
+          "minimum": 48
+        },
+        "webPreferredTouchTargetPx": {
+          "type": "number",
+          "minimum": 44
+        }
+      },
+      "additionalProperties": false
+    },
+    "iconography": {
+      "type": "object",
+      "required": [
+        "family",
+        "defaultSize"
+      ],
+      "properties": {
+        "family": {
+          "const": "Material Symbols Rounded"
+        },
+        "defaultSize": {
+          "const": 24
+        }
+      },
+      "additionalProperties": false
+    },
+    "mapOverlays": {
+      "type": "object"
+    },
+    "mapStyle": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "elementType",
+          "color"
+        ],
+        "properties": {
+          "featureType": {
+            "type": "string",
+            "minLength": 1
+          },
+          "elementType": {
+            "type": "string",
+            "minLength": 1
+          },
+          "color": {
+            "$ref": "#/$defs/reference"
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "$defs": {
+    "hexColor": {
+      "type": "string",
+      "pattern": "^#[0-9a-fA-F]{6}$"
+    },
+    "reference": {
+      "type": "string",
+      "pattern": "^\\{[A-Za-z][A-Za-z0-9]*(\\.[A-Za-z][A-Za-z0-9]*)+\\}$"
+    },
+    "runtimeColor": {
+      "type": "object",
+      "required": [
+        "base",
+        "alpha"
+      ],
+      "properties": {
+        "base": {
+          "$ref": "#/$defs/reference"
+        },
+        "alpha": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "compositeColor": {
+      "type": "object",
+      "required": [
+        "base",
+        "alpha",
+        "over"
+      ],
+      "properties": {
+        "base": {
+          "$ref": "#/$defs/reference"
+        },
+        "alpha": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "over": {
+          "$ref": "#/$defs/reference"
+        }
+      },
+      "additionalProperties": false
+    },
+    "colorValue": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/reference"
+        },
+        {
+          "$ref": "#/$defs/runtimeColor"
+        },
+        {
+          "$ref": "#/$defs/compositeColor"
+        }
+      ]
+    },
+    "numberMap": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "number",
+        "minimum": 0
+      }
+    }
+  }
+}

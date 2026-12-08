@@ -1,0 +1,449 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.test/schemas/orbit-ws-events-v1.schema.json",
+  "title": "Orbit WebSocket v1 events",
+  "description": "Orbit WS v1. Location payload includes motion state, trusted speed, battery gates and last report; current_place is included only for fresh reliable membership with explicit can_view_place authorization. notification.created carries only an opaque notification ID. Subscription and every send require current authorization.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/sessionReady"
+    },
+    {
+      "$ref": "#/$defs/locationUpdated"
+    },
+    {
+      "$ref": "#/$defs/sharingRevoked"
+    },
+    {
+      "$ref": "#/$defs/locationRemoved"
+    },
+    {
+      "$ref": "#/$defs/subscriptionReady"
+    },
+    {
+      "$ref": "#/$defs/pong"
+    },
+    {
+      "$ref": "#/$defs/presenceUpdated"
+    },
+    {
+      "$ref": "#/$defs/friendshipUpdated"
+    },
+    {
+      "$ref": "#/$defs/notificationCreated"
+    },
+    {
+      "$ref": "#/$defs/errorEvent"
+    }
+  ],
+  "$defs": {
+    "base": {
+      "type": "object",
+      "required": [
+        "v",
+        "type",
+        "event_id",
+        "sent_at",
+        "payload"
+      ],
+      "properties": {
+        "v": {
+          "const": 1
+        },
+        "type": {
+          "type": "string"
+        },
+        "event_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "sent_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "payload": {
+          "type": "object"
+        }
+      },
+      "additionalProperties": false
+    },
+    "sessionReady": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        },
+        {
+          "properties": {
+            "type": {
+              "const": "session.ready"
+            },
+            "payload": {
+              "type": "object",
+              "required": [
+                "connection_id",
+                "server_time"
+              ],
+              "properties": {
+                "connection_id": {
+                  "type": "string"
+                },
+                "server_time": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      ]
+    },
+    "locationUpdated": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        },
+        {
+          "properties": {
+            "type": {
+              "const": "location.updated"
+            },
+            "payload": {
+              "type": "object",
+              "required": [
+                "owner_id",
+                "lat",
+                "lon",
+                "accuracy_m",
+                "recorded_at",
+                "freshness",
+                "motion_state",
+                "last_reported_at"
+              ],
+              "properties": {
+                "owner_id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "lat": {
+                  "type": "number",
+                  "minimum": -90,
+                  "maximum": 90
+                },
+                "lon": {
+                  "type": "number",
+                  "minimum": -180,
+                  "maximum": 180
+                },
+                "accuracy_m": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "recorded_at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "freshness": {
+                  "enum": [
+                    "fresh",
+                    "delayed",
+                    "offline"
+                  ]
+                },
+                "battery_pct": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0,
+                  "maximum": 100
+                },
+                "is_charging": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ],
+                  "description": "Only when both can_view_battery and device battery_shared are enabled"
+                },
+                "motion_state": {
+                  "enum": [
+                    "moving",
+                    "stationary",
+                    "unknown"
+                  ]
+                },
+                "speed_kph": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "minimum": 0,
+                  "maximum": 432
+                },
+                "last_reported_at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "current_place": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "name",
+                        "icon_key"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "icon_key": {
+                          "enum": [
+                            "home",
+                            "work",
+                            "school",
+                            "custom"
+                          ]
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Only for viewers explicitly granted can_view_place and fresh reliable membership"
+                }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      ]
+    },
+    "sharingRevoked": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        },
+        {
+          "properties": {
+            "type": {
+              "const": "sharing.revoked"
+            },
+            "payload": {
+              "type": "object",
+              "required": [
+                "owner_id",
+                "grant_revision"
+              ],
+              "properties": {
+                "owner_id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "grant_revision": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      ]
+    },
+    "locationRemoved": {
+      "allOf": [
+        {"$ref": "#/$defs/base"},
+        {
+          "properties": {
+            "type": {"const": "location.removed"},
+            "payload": {
+              "type": "object",
+              "required": ["owner_id"],
+              "properties": {
+                "owner_id": {"type": "string", "format": "uuid"}
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      ]
+    },
+    "subscriptionReady": {
+      "allOf": [
+        {"$ref": "#/$defs/base"},
+        {
+          "properties": {
+            "type": {"const": "subscription.ready"},
+            "payload": {
+              "type": "object",
+              "required": ["channel"],
+              "properties": {
+                "channel": {"const": "friends.latest"}
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      ]
+    },
+    "pong": {
+      "allOf": [
+        {"$ref": "#/$defs/base"},
+        {
+          "properties": {
+            "type": {"const": "pong"},
+            "payload": {
+              "type": "object",
+              "required": ["nonce"],
+              "properties": {
+                "nonce": {"type": "string", "minLength": 1, "maxLength": 64}
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      ]
+    },
+    "presenceUpdated": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        },
+        {
+          "properties": {
+            "type": {
+              "const": "presence.updated"
+            },
+            "payload": {
+              "type": "object",
+              "required": [
+                "owner_id",
+                "status"
+              ],
+              "properties": {
+                "owner_id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "status": {
+                  "enum": [
+                    "fresh",
+                    "delayed",
+                    "offline"
+                  ]
+                },
+                "last_seen_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time"
+                }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      ]
+    },
+    "friendshipUpdated": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        },
+        {
+          "properties": {
+            "type": {
+              "const": "friendship.updated"
+            },
+            "payload": {
+              "type": "object",
+              "required": [
+                "friendship_id",
+                "status"
+              ],
+              "properties": {
+                "friendship_id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "status": {
+                  "enum": [
+                    "pending",
+                    "accepted",
+                    "declined",
+                    "blocked",
+                    "removed"
+                  ]
+                }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      ]
+    },
+    "notificationCreated": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        },
+        {
+          "properties": {
+            "type": {
+              "const": "notification.created"
+            },
+            "payload": {
+              "type": "object",
+              "description": "Opaque inbox invalidation only. Fetch notification details through authenticated REST.",
+              "required": ["notification_id"],
+              "properties": {
+                "notification_id": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      ]
+    },
+    "errorEvent": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        },
+        {
+          "properties": {
+            "type": {
+              "const": "error"
+            },
+            "payload": {
+              "type": "object",
+              "required": [
+                "code",
+                "request_id"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "request_id": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      ]
+    }
+  }
+}

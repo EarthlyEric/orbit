@@ -1,0 +1,23 @@
+{
+  "name": "orbit-workspace",
+  "private": true,
+  "version": "0.4.0",
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "engines": { "node": ">=22.12.0" },
+  "workspaces": ["console"],
+  "scripts": {
+    "tokens": "node scripts/generate-tokens.mjs",
+    "tokens:check": "node scripts/generate-tokens.mjs --check",
+    "contract-check": "redocly lint contracts/openapi.yaml && node scripts/check-contracts.mjs",
+    "test": "node scripts/check-license.mjs && npm run tokens:check && node scripts/test-tokens.mjs && npm run test --workspace console",
+    "lint": "npm run tokens:check && npm run typecheck --workspace console",
+    "build": "npm run build --workspace console"
+  },
+  "devDependencies": {
+    "@redocly/cli": "2.82.0",
+    "ajv": "8.20.0",
+    "ajv-formats": "3.0.1",
+    "yaml": "2.9.1"
+  }
+}

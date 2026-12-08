@@ -1,0 +1,572 @@
+[
+  {
+    "role": "api",
+    "tag": "orbit-m0-check-api",
+    "imageId": "sha256:c70852dc616e61821496d1c5868b9116ecfa82bbe95d5039661f87b632747e23",
+    "digests": [
+      "orbit-m0-check-api@sha256:c70852dc616e61821496d1c5868b9116ecfa82bbe95d5039661f87b632747e23"
+    ],
+    "packages": [
+      {
+        "name": "alpine-baselayout",
+        "version": "3.7.0-r0",
+        "license": "GPL-2.0-only"
+      },
+      {
+        "name": "alpine-baselayout-data",
+        "version": "3.7.0-r0",
+        "license": "GPL-2.0-only"
+      },
+      {
+        "name": "alpine-keys",
+        "version": "2.5-r0",
+        "license": "MIT"
+      },
+      {
+        "name": "alpine-release",
+        "version": "3.22.2-r0",
+        "license": "MIT"
+      },
+      {
+        "name": "apk-tools",
+        "version": "2.14.9-r3",
+        "license": "GPL-2.0-only"
+      },
+      {
+        "name": "busybox",
+        "version": "1.37.0-r19",
+        "license": "GPL-2.0-only"
+      },
+      {
+        "name": "busybox-binsh",
+        "version": "1.37.0-r19",
+        "license": "GPL-2.0-only"
+      },
+      {
+        "name": "ca-certificates",
+        "version": "20261020-r0",
+        "license": "MPL-2.0 AND MIT"
+      },
+      {
+        "name": "ca-certificates-bundle",
+        "version": "20250911-r0",
+        "license": "MPL-2.0 AND MIT"
+      },
+      {
+        "name": "libapk2",
+        "version": "2.14.9-r3",
+        "license": "GPL-2.0-only"
+      },
+      {
+        "name": "libcrypto3",
+        "version": "3.5.4-r0",
+        "license": "Apache-2.0"
+      },
+      {
+        "name": "libssl3",
+        "version": "3.5.4-r0",
+        "license": "Apache-2.0"
+      },
+      {
+        "name": "musl",
+        "version": "1.2.5-r10",
+        "license": "MIT"
+      },
+      {
+        "name": "musl-utils",
+        "version": "1.2.5-r10",
+        "license": "MIT AND BSD-2-Clause AND GPL-2.0-or-later"
+      },
+      {
+        "name": "scanelf",
+        "version": "1.3.8-r1",
+        "license": "GPL-2.0-only"
+      },
+      {
+        "name": "ssl_client",
+        "version": "1.37.0-r19",
+        "license": "GPL-2.0-only"
+      },
+      {
+        "name": "zlib",
+        "version": "1.3.1-r2",
+        "license": "Zlib"
+      }
+    ]
+  },
+  {
+    "role": "console",
+    "tag": "orbit-m0-check-console",
+    "imageId": "sha256:cae786e4fb283bf1a141a14341665fefc758c5147102b4f2c9a73d06ce381292",
+    "digests": [
+      "orbit-m0-check-console@sha256:cae786e4fb283bf1a141a14341665fefc758c5147102b4f2c9a73d06ce381292"
+    ],
+    "packages": [
+      {
+        "name": "alpine-baselayout",
+        "version": "3.7.0-r0",
+        "license": "GPL-2.0-only"
+      },
+      {
+        "name": "alpine-baselayout-data",
+        "version": "3.7.0-r0",
+        "license": "GPL-2.0-only"
+      },
+      {
+        "name": "alpine-keys",
+        "version": "2.5-r0",
+        "license": "MIT"
+      },
+      {
+        "name": "alpine-release",
+        "version": "3.22.3-r0",
+        "license": "MIT"
+      },
+      {
+        "name": "apk-tools",
+        "version": "2.14.9-r3",
+        "license": "GPL-2.0-only"
+      },
+      {
+        "name": "brotli-libs",
+        "version": "1.1.0-r2",
+        "license": "MIT"
+      },
+      {
+        "name": "busybox",
+        "version": "1.37.0-r20",
+        "license": "GPL-2.0-only"
+      },
+      {
+        "name": "busybox-binsh",
+        "version": "1.37.0-r20",
+        "license": "GPL-2.0-only"
+      },
+      {
+        "name": "c-ares",
+        "version": "1.34.6-r0",
+        "license": "MIT"
+      },
+      {
+        "name": "ca-certificates",
+        "version": "20250911-r0",
+        "license": "MPL-2.0 AND MIT"
+      },
+      {
+        "name": "ca-certificates-bundle",
+        "version": "20250911-r0",
+        "license": "MPL-2.0 AND MIT"
+      },
+      {
+        "name": "curl",
+        "version": "8.14.1-r2",
+        "license": "curl"
+      },
+      {
+        "name": "libapk2",
+        "version": "2.14.9-r3",
+        "license": "GPL-2.0-only"
+      },
+      {
+        "name": "libcap",
+        "version": "2.76-r0",
+        "license": "BSD-3-Clause OR GPL-2.0-only"
+      },
+      {
+        "name": "libcap-getcap",
+        "version": "2.76-r0",
+        "license": "BSD-3-Clause OR GPL-2.0-only"
+      },
+      {
+        "name": "libcap-setcap",
+        "version": "2.76-r0",
+        "license": "BSD-3-Clause OR GPL-2.0-only"
+      },
+      {
+        "name": "libcap-utils",
+        "version": "2.76-r0",
+        "license": "BSD-3-Clause OR GPL-2.0-only"
+      },
+      {
+        "name": "libcap2",
+        "version": "2.76-r0",
+        "license": "BSD-3-Clause OR GPL-2.0-only"
+      },
+      {
+        "name": "libcrypto3",
+        "version": "3.5.5-r0",
+        "license": "Apache-2.0"
+      },
+      {
+        "name": "libcurl",
+        "version": "8.14.1-r2",
+        "license": "curl"
+      },
+      {
+        "name": "libidn2",
+        "version": "2.3.7-r0",
+        "license": "GPL-2.0-or-later OR LGPL-3.0-or-later"
+      },
+      {
+        "name": "libpsl",
+        "version": "0.21.5-r3",
+        "license": "MIT"
+      },
+      {
+        "name": "libssl3",
+        "version": "3.5.5-r0",
+        "license": "Apache-2.0"
+      },
+      {
+        "name": "libunistring",
+        "version": "1.3-r0",
+        "license": "GPL-2.0-or-later OR LGPL-3.0-or-later"
+      },
+      {
+        "name": "mailcap",
+        "version": "2.1.54-r0",
+        "license": "Public Domain"
+      },
+      {
+        "name": "musl",
+        "version": "1.2.5-r10",
+        "license": "MIT"
+      },
+      {
+        "name": "musl-utils",
+        "version": "1.2.5-r10",
+        "license": "MIT AND BSD-2-Clause AND GPL-2.0-or-later"
+      },
+      {
+        "name": "nghttp2-libs",
+        "version": "1.65.0-r0",
+        "license": "MIT"
+      },
+      {
+        "name": "scanelf",
+        "version": "1.3.8-r1",
+        "license": "GPL-2.0-only"
+      },
+      {
+        "name": "ssl_client",
+        "version": "1.37.0-r20",
+        "license": "GPL-2.0-only"
+      },
+      {
+        "name": "zlib",
+        "version": "1.3.1-r2",
+        "license": "Zlib"
+      },
+      {
+        "name": "zstd-libs",
+        "version": "1.5.7-r0",
+        "license": "BSD-3-Clause OR GPL-2.0-or-later"
+      }
+    ]
+  },
+  {
+    "role": "caddy",
+    "tag": "caddy:2.10.2-alpine",
+    "imageId": "sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d",
+    "digests": [
+      "caddy@sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d"
+    ],
+    "packages": [
+      {
+        "name": "alpine-baselayout",
+        "version": "3.7.0-r0",
+        "license": "GPL-2.0-only"
+      },
+      {
+        "name": "alpine-baselayout-data",
+        "version": "3.7.0-r0",
+        "license": "GPL-2.0-only"
+      },
+      {
+        "name": "alpine-keys",
+        "version": "2.5-r0",
+        "license": "MIT"
+      },
+      {
+        "name": "alpine-release",
+        "version": "3.22.3-r0",
+        "license": "MIT"
+      },
+      {
+        "name": "apk-tools",
+        "version": "2.14.9-r3",
+        "license": "GPL-2.0-only"
+      },
+      {
+        "name": "brotli-libs",
+        "version": "1.1.0-r2",
+        "license": "MIT"
+      },
+      {
+        "name": "busybox",
+        "version": "1.37.0-r20",
+        "license": "GPL-2.0-only"
+      },
+      {
+        "name": "busybox-binsh",
+        "version": "1.37.0-r20",
+        "license": "GPL-2.0-only"
+      },
+      {
+        "name": "c-ares",
+        "version": "1.34.6-r0",
+        "license": "MIT"
+      },
+      {
+        "name": "ca-certificates",
+        "version": "20250911-r0",
+        "license": "MPL-2.0 AND MIT"
+      },
+      {
+        "name": "ca-certificates-bundle",
+        "version": "20250911-r0",
+        "license": "MPL-2.0 AND MIT"
+      },
+      {
+        "name": "curl",
+        "version": "8.14.1-r2",
+        "license": "curl"
+      },
+      {
+        "name": "libapk2",
+        "version": "2.14.9-r3",
+        "license": "GPL-2.0-only"
+      },
+      {
+        "name": "libcap",
+        "version": "2.76-r0",
+        "license": "BSD-3-Clause OR GPL-2.0-only"
+      },
+      {
+        "name": "libcap-getcap",
+        "version": "2.76-r0",
+        "license": "BSD-3-Clause OR GPL-2.0-only"
+      },
+      {
+        "name": "libcap-setcap",
+        "version": "2.76-r0",
+        "license": "BSD-3-Clause OR GPL-2.0-only"
+      },
+      {
+        "name": "libcap-utils",
+        "version": "2.76-r0",
+        "license": "BSD-3-Clause OR GPL-2.0-only"
+      },
+      {
+        "name": "libcap2",
+        "version": "2.76-r0",
+        "license": "BSD-3-Clause OR GPL-2.0-only"
+      },
+      {
+        "name": "libcrypto3",
+        "version": "3.5.5-r0",
+        "license": "Apache-2.0"
+      },
+      {
+        "name": "libcurl",
+        "version": "8.14.1-r2",
+        "license": "curl"
+      },
+      {
+        "name": "libidn2",
+        "version": "2.3.7-r0",
+        "license": "GPL-2.0-or-later OR LGPL-3.0-or-later"
+      },
+      {
+        "name": "libpsl",
+        "version": "0.21.5-r3",
+        "license": "MIT"
+      },
+      {
+        "name": "libssl3",
+        "version": "3.5.5-r0",
+        "license": "Apache-2.0"
+      },
+      {
+        "name": "libunistring",
+        "version": "1.3-r0",
+        "license": "GPL-2.0-or-later OR LGPL-3.0-or-later"
+      },
+      {
+        "name": "mailcap",
+        "version": "2.1.54-r0",
+        "license": "Public Domain"
+      },
+      {
+        "name": "musl",
+        "version": "1.2.5-r10",
+        "license": "MIT"
+      },
+      {
+        "name": "musl-utils",
+        "version": "1.2.5-r10",
+        "license": "MIT AND BSD-2-Clause AND GPL-2.0-or-later"
+      },
+      {
+        "name": "nghttp2-libs",
+        "version": "1.65.0-r0",
+        "license": "MIT"
+      },
+      {
+        "name": "scanelf",
+        "version": "1.3.8-r1",
+        "license": "GPL-2.0-only"
+      },
+      {
+        "name": "ssl_client",
+        "version": "1.37.0-r20",
+        "license": "GPL-2.0-only"
+      },
+      {
+        "name": "zlib",
+        "version": "1.3.1-r2",
+        "license": "Zlib"
+      },
+      {
+        "name": "zstd-libs",
+        "version": "1.5.7-r0",
+        "license": "BSD-3-Clause OR GPL-2.0-or-later"
+      }
+    ]
+  },
+  {
+    "role": "redis",
+    "tag": "redis:7.4.7-alpine",
+    "imageId": "sha256:02f2cc4882f8bf87c79a220ac958f58c700bdec0dfb9b9ea61b62fb0e8f1bfcf",
+    "digests": [
+      "redis@sha256:02f2cc4882f8bf87c79a220ac958f58c700bdec0dfb9b9ea61b62fb0e8f1bfcf"
+    ],
+    "packages": [
+      {
+        "name": ".redis-rundeps",
+        "version": "20260128.023511",
+        "license": ""
+      },
+      {
+        "name": "alpine-baselayout",
+        "version": "3.6.8-r1",
+        "license": "GPL-2.0-only"
+      },
+      {
+        "name": "alpine-baselayout-data",
+        "version": "3.6.8-r1",
+        "license": "GPL-2.0-only"
+      },
+      {
+        "name": "alpine-keys",
+        "version": "2.5-r0",
+        "license": "MIT"
+      },
+      {
+        "name": "alpine-release",
+        "version": "3.21.6-r0",
+        "license": "MIT"
+      },
+      {
+        "name": "apk-tools",
+        "version": "2.14.6-r3",
+        "license": "GPL-2.0-only"
+      },
+      {
+        "name": "busybox",
+        "version": "1.37.0-r14",
+        "license": "GPL-2.0-only"
+      },
+      {
+        "name": "busybox-binsh",
+        "version": "1.37.0-r14",
+        "license": "GPL-2.0-only"
+      },
+      {
+        "name": "ca-certificates-bundle",
+        "version": "20250911-r0",
+        "license": "MPL-2.0 AND MIT"
+      },
+      {
+        "name": "libcrypto3",
+        "version": "3.3.6-r0",
+        "license": "Apache-2.0"
+      },
+      {
+        "name": "libssl3",
+        "version": "3.3.6-r0",
+        "license": "Apache-2.0"
+      },
+      {
+        "name": "musl",
+        "version": "1.2.5-r9",
+        "license": "MIT"
+      },
+      {
+        "name": "musl-utils",
+        "version": "1.2.5-r9",
+        "license": "MIT AND BSD-2-Clause AND GPL-2.0-or-later"
+      },
+      {
+        "name": "scanelf",
+        "version": "1.3.8-r1",
+        "license": "GPL-2.0-only"
+      },
+      {
+        "name": "ssl_client",
+        "version": "1.37.0-r14",
+        "license": "GPL-2.0-only"
+      },
+      {
+        "name": "tzdata",
+        "version": "2025c-r0",
+        "license": "Public-Domain"
+      },
+      {
+        "name": "zlib",
+        "version": "1.3.1-r2",
+        "license": "Zlib"
+      }
+    ]
+  },
+  {
+    "role": "db",
+    "tag": "postgis/postgis:17-3.5",
+    "imageId": "sha256:01a6a70e41e6c4467c8f55f6063555ed72db2d6662cd0d571040d42eadaeb6f6",
+    "digests": [
+      "postgis/postgis@sha256:01a6a70e41e6c4467c8f55f6063555ed72db2d6662cd0d571040d42eadaeb6f6"
+    ],
+    "copyrightEvidence": [
+      {
+        "component": "postgresql-17-postgis-3",
+        "declarations": [
+          "License: GPL-2+",
+          "License: Apache-2.0",
+          "License: Apache-2.0 or BSL-1.0",
+          "License: uthash",
+          "License: BSL-1.0",
+          "License: BSD-3-Clause",
+          "License: CC-BY-SA-3.0",
+          "License: Expat",
+          "License: PostgreSQL and GPL-2+",
+          "License: public-domain",
+          "License: GPL-3+",
+          "License: Expat or LGPL-2+",
+          "License: ISC",
+          "License: CCPL",
+          "License: LGPL-2+",
+          "License: PostgreSQL"
+        ]
+      },
+      {
+        "component": "libgeos-c1v5",
+        "declarations": [
+          "License: LGPL-2.1+",
+          "License: zlib",
+          "License: Expat"
+        ]
+      }
+    ],
+    "scope": "Selected PostGIS/GEOS copyright records; NOT a complete Debian image SBOM"
+  }
+]

@@ -1,0 +1,22 @@
+[Unit]
+Description=Restore the latest Orbit PostgreSQL backup in isolation
+Wants=network-online.target
+After=network-online.target docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+User=root
+UMask=0077
+EnvironmentFile=/etc/orbit/backup.env
+Environment=DOCKER_CONFIG=/run/orbit-restore-drill/docker
+RuntimeDirectory=orbit-restore-drill
+RuntimeDirectoryMode=0700
+ExecStartPre=/usr/bin/mountpoint -q ${ORBIT_BACKUP_MOUNT_POINT}
+ExecStart=/usr/bin/env bash ${ORBIT_INSTALL_ROOT}/scripts/backup/restore-latest.sh
+TimeoutStartSec=2h
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=true
+NoNewPrivileges=true
+ReadWritePaths=/mnt/orbit-backups /tmp /run/orbit-restore-drill

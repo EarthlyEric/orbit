@@ -1,0 +1,35 @@
+# Default production overlay: publish Orbit through a Cloudflare Tunnel (ADR 0026).
+#
+#   docker compose --env-file .env \
+#     -f infrastructure/compose.yaml -f infrastructure/compose.tunnel.yaml up -d
+#
+# Cloudflare terminates public TLS at its edge and cloudflared opens an outbound-only
+# connection to it, so the host publishes no inbound ports. Caddy stays in the chain
+# for routing and security headers and is reachable only on the Compose `edge` network.
+# cloudflared never joins the `private` network: it can reach Caddy, not API/DB/Redis.
+# Requires Docker Compose v2.24.4+ for the `!reset` merge tag.
+services:
+  caddy:
+    # Remove the 80/443 host ports published by compose.yaml (direct-TLS mode).
+    ports: !reset []
+    environment:
+      # Plain HTTP inside the host; the public hostname's HTTPS is Cloudflare's.
+      ORBIT_SITE: ${ORBIT_SITE:-:80}
+  cloudflared:
+    # Same image digest used for the RBAC-03 / public-origin tunnel acceptance runs.
+    image: ${ORBIT_CLOUDFLARED_IMAGE:-cloudflare/cloudflared@sha256:e613aadbc2d9511785d2e67a86b0c8ac18dd63a3f9af0d06faf04cbfdcb35f2d}
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      # Remotely managed tunnel token from the Cloudflare dashboard. Secret: .env only.
+      TUNNEL_TOKEN: ${ORBIT_CLOUDFLARE_TUNNEL_TOKEN:-}
+    depends_on:
+      caddy: {condition: service_started}
+    networks: [edge]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    restart: unless-stopped
+    logging:
+      driver: local
+      options:
+        max-size: "10m"
+        max-file: "5"
