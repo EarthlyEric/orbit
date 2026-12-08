@@ -1,4 +1,4 @@
-name: Orbit M0
+name: Orbit CI
 on: [push, pull_request]
 permissions:
   contents: read
@@ -73,6 +73,12 @@ jobs:
         with: {node-version: "22.23.4"}
       - run: docker compose -f infrastructure/compose.yaml config --quiet
       - run: bash scripts/test-tunnel-compose.sh
+      # The server refuses to start without a UnifiedPush VAPID private key (32 bytes, base64url).
+      - name: Generate disposable UnifiedPush key
+        run: |
+          key="$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '= \n')"
+          echo "::add-mask::$key"
+          echo "ORBIT_UNIFIEDPUSH_VAPID_PRIVATE_KEY=$key" >> "$GITHUB_ENV"
       - run: docker compose -f infrastructure/compose.yaml up --build -d --wait
       - run: node scripts/smoke.mjs http://localhost/orbit/
       - run: docker compose -f infrastructure/compose.yaml restart api

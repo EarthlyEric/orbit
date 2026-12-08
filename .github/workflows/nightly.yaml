@@ -28,17 +28,28 @@ jobs:
       version: ${{ steps.identity.outputs.version }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - id: check
         env:
           FORCE: ${{ github.event_name == 'workflow_dispatch' && inputs.force }}
         run: |
           last="$(git ls-remote --tags origin refs/tags/nightly | cut -f1)"
-          if [ "$FORCE" = "true" ] || [ "$last" != "$GITHUB_SHA" ]; then
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-            echo "No new commits since the last nightly ($last); skipping."
+          changed=true
+          if [ "$FORCE" != "true" ] && [ -n "$last" ]; then
+            if [ "$last" = "$GITHUB_SHA" ]; then
+              changed=false
+              echo "No new commits since the last nightly ($last); skipping."
+            elif git cat-file -e "$last^{commit}" 2>/dev/null; then
+              # Skip when every change since the last nightly is documentation only.
+              code="$(git diff --name-only "$last" "$GITHUB_SHA" -- . ':(exclude)docs' ':(exclude)*.md' ':(exclude)LICENSE' ':(exclude).gitignore')"
+              if [ -z "$code" ]; then
+                changed=false
+                echo "Only documentation changed since the last nightly ($last); skipping."
+              fi
+            fi
           fi
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
       - id: meta
         run: echo "date=$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
       - id: identity
@@ -83,8 +94,12 @@ jobs:
           echo "ORBIT_VERSION_CODE=$(( $(date -u +%s) / 60 ))" >> "$GITHUB_ENV"
       - uses: actions/setup-java@v4
         with: {distribution: temurin, java-version: "21"}
-      - uses: android-actions/setup-android@v3
-      - run: sdkmanager "platforms;android-37.0" "build-tools;37.0.0"
+      # Runner-preinstalled SDK; android-actions/setup-android fails accepting licenses on current images.
+      - name: Install Android SDK packages
+        run: |
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$sdkmanager" --licenses > /dev/null || true
+          "$sdkmanager" "platforms;android-37.0" "build-tools;37.0.0"
       - uses: gradle/actions/setup-gradle@v4
       - run: chmod +x android/gradlew && android/gradlew -p android testDebugUnitTest assembleRelease
       - name: Verify signature and rename
