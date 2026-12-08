@@ -15,7 +15,7 @@ class DiscoveryRegistrationModeTest {
     """.trimIndent()
 
     private fun check(body: String): DiscoveryCheck = runBlocking {
-        HttpOrbitServerDiscoveryClient { url -> FakeHttpConnection(url, 200, body) }
+        HttpOrbitServerDiscoveryClient(OrbitClientBuild("debug", "")) { url -> FakeHttpConnection(url, 200, body) }
             .check("https://orbit.example.invalid")
     }
 
