@@ -78,6 +78,8 @@ jobs:
       - run: docker compose -f infrastructure/compose.yaml restart api
       - run: docker compose -f infrastructure/compose.yaml up -d --wait
       - run: node scripts/smoke.mjs http://localhost/orbit/
+      - run: docker compose -f infrastructure/compose.yaml logs --no-color --tail=200
+        if: failure()
       - run: docker compose -f infrastructure/compose.yaml down
         if: always()
   secrets:

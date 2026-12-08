@@ -32,6 +32,12 @@ func (f *fakeLocationReader) LatestForFriends(context.Context, string) ([]locati
 	return append([]location.VisibleLocation(nil), f.items...), f.readErr
 }
 
+func (f *fakeLocationReader) readCount() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.reads
+}
+
 func (f *fakeLocationReader) CanViewOwner(context.Context, string, string) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -98,7 +104,7 @@ func TestWebSocketOnlySendsCurrentAuthorizedFriendEvents(t *testing.T) {
 	if _, exists := revokedPayload["lat"]; exists {
 		t.Fatal("revocation event contained coordinates")
 	}
-	if locationReader.reads < 2 {
+	if locationReader.readCount() < 2 {
 		t.Fatal("location event was not reauthorized through current REST query")
 	}
 }
@@ -239,7 +245,7 @@ func TestWebSocketDoesNotSendLocationAfterShareRevocation(t *testing.T) {
 	if err == nil || errors.Is(err, context.Canceled) {
 		t.Fatalf("expected no location event after revocation, got err=%v", err)
 	}
-	if locationReader.reads == 0 {
+	if locationReader.readCount() == 0 {
 		t.Fatal("location authorization was not checked")
 	}
 }

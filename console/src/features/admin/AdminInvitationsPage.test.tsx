@@ -137,7 +137,7 @@ describe("INVITE-04 Console invitation management", () => {
     expect(parsed.searchParams.get("server")).toBe(window.location.origin);
     expect(screen.getByRole("img", { name: "邀請 QR code" })).toBeInTheDocument();
     expect(screen.getByText(/只會顯示這一次/)).toBeInTheDocument();
-    expect(listCalls).toBe(2);
+    await waitFor(() => expect(listCalls).toBe(2));
   });
 
   it("revokes an active invitation with the admin CSRF header for cookie sessions", async () => {

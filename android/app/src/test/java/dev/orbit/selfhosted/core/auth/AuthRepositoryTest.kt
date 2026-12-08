@@ -354,7 +354,7 @@ class AuthRepositoryTest {
         val repository = repository(remote, store)
         assertTrue(repository.login(context, "person@example.invalid", "synthetic password") is AuthSessionState.SignedIn)
 
-        remote.adminAccessInstanceId = "e07ee0b4-c4db-46d5-b744-903b71a703d2"
+        remote.adminAccessInstanceId = "e07ee0b4-c4db-46d5-b744-903b71a703d2" // gitleaks:allow synthetic instance id
         assertTrue(
             runCatching {
                 repository.adminAccess(context, ownerProfile.id, "elevation-token")
